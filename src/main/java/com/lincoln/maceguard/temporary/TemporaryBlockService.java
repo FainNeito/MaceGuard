@@ -264,6 +264,15 @@ public final class TemporaryBlockService implements Listener {
      * on chunk load. A selected record is removed only after a terminal outcome is recorded.
      */
     public int clearMatching(Predicate<TemporaryBlock> selected) {
+        return clearMatching(selected, false);
+    }
+
+    /** A broken Warzone web consumes the source water it replaced. */
+    public int clearBrokenCobweb(Predicate<TemporaryBlock> selected) {
+        return clearMatching(selected, true);
+    }
+
+    private int clearMatching(Predicate<TemporaryBlock> selected, boolean brokenCobweb) {
         int affected = 0;
         boolean changed = false;
         var iterator = tracked.entrySet().iterator();
@@ -273,6 +282,12 @@ public final class TemporaryBlockService implements Listener {
             if (!selected.test(entry)) continue;
             affected++;
             if (emergencyRecovery.containsKey(trackedEntry.getKey())) continue;
+            if (brokenCobweb && entry.warzoneOwned() && entry.isKind(TemporaryBlock.Kind.COBWEB)
+                    && isSourceWater(entry.originalBlockData())) {
+                entry = entry.withOriginalBlockData("minecraft:air");
+                trackedEntry.setValue(entry);
+                changed = true;
+            }
             World world = world(entry);
             if (world == null) {
                 if (!validWorldUuid(entry)) {
@@ -302,6 +317,10 @@ public final class TemporaryBlockService implements Listener {
         }
         if (changed) persist();
         return affected;
+    }
+
+    private static boolean isSourceWater(String data) {
+        return "minecraft:water[level=0]".equals(data) || "minecraft:water".equals(data);
     }
 
     /** Queues a snapshot after all earlier requested states. */

@@ -126,3 +126,9 @@ Source branch: `codex/warzone-combat-batch-modifiers`, based on `9ea6ad5` (local
 ## Water-removed cobweb tracking follow-up 2026-11-04
 
 User reports source-block placement denial and supplied the generic MaceGuard block-rule message. The same message has multiple causes; the live source-block failure is not yet isolated. Source review identified a reproducible separate contributor: water can remove a tracked Warzone web without a BlockBreakEvent, leaving its coordinate reserved until expiry and rejecting replacement. The fix rechecks next tick after uncancelled water flow and retires only the exact old Warzone web record when the web is gone; normal mismatch handling preserves the actual changed block. Cancelled flow, unchanged web and non-Warzone records are retained. WAL and service tests and the Java 21 full clean verify passed: 679 tests, zero failures/skips. Actual server flow/event timing and the fresh-source report remain unverified. Local EARS/state helpers unavailable; requirements and tasks record this checkpoint.
+# Cobweb source water, 2026-11-29
+
+- The supplied BUILD recording and code inspection show that manual cleanup restores the original source water. The recording itself does not isolate the responsible listener.
+- MG-WZ-WATER-SOURCE-01: manual clearing of a tracked Warzone cobweb over a source restores air; ordinary expiry, flowing water, non-Warzone restoration, and failed-placement recovery retain their existing paths.
+- JDK 21 Maven offline clean verify: 684 tests passed, no failures or errors. Focused temporary block and listener tests: 37 passed. EARS/state helpers were not present in this checkout.
+- BUILD client verification, hosted checks, review and merge remain pending. The change is not deployed.

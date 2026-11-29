@@ -160,6 +160,43 @@ class TemporaryBlockServiceTest {
     }
 
     @Test
+    void breakingWarzoneWebConsumesDisplacedSourceWater() {
+        WorldHarness world = world();
+        TemporaryBlockService service = service("broken-source.json", Runnable::run, 10);
+        BlockHarness block = world.block(4, 64, 9, Material.COBWEB, COBWEB_DATA);
+        assertTrue(service.track(block.block, SOURCE_WATER_DATA, 100L, true));
+
+        assertEquals(1, service.clearBrokenCobweb(entry -> true));
+
+        assertEquals(Material.AIR, block.material);
+        assertEquals(0, service.count());
+    }
+
+    @Test
+    void breakingNonWarzoneWebRestoresDisplacedSourceWater() {
+        WorldHarness world = world();
+        TemporaryBlockService service = service("broken-policy-source.json", Runnable::run, 10);
+        BlockHarness block = world.block(5, 64, 9, Material.COBWEB, COBWEB_DATA);
+        assertTrue(service.track(block.block, SOURCE_WATER_DATA, 100L, false));
+
+        service.clearBrokenCobweb(entry -> true);
+
+        assertEquals(Material.WATER, block.material);
+    }
+
+    @Test
+    void breakingWarzoneWebOverFlowingWaterKeepsExistingRestoration() {
+        WorldHarness world = world();
+        TemporaryBlockService service = service("broken-flow.json", Runnable::run, 10);
+        BlockHarness block = world.block(6, 64, 9, Material.COBWEB, COBWEB_DATA);
+        assertTrue(service.track(block.block, "minecraft:water[level=5]", 100L, true));
+
+        service.clearBrokenCobweb(entry -> true);
+
+        assertEquals("minecraft:water[level=5]", block.data);
+    }
+
+    @Test
     void flowingWaterRestorationPreservesRecordedData() {
         assertRestores("flowing-water.json", "minecraft:water[level=5]", Material.WATER);
     }
