@@ -8,6 +8,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import com.lincoln.maceguard.warzone.restriction.RestrictionTarget;
+import com.lincoln.maceguard.warzone.restriction.RestrictionMode;
+import com.lincoln.maceguard.warzone.rotation.ModifierSelector;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,9 +21,38 @@ class WarzoneControlConfigLoaderTest {
         ValidationResult<WarzoneControlConfig> result = loadDefault();
         assertTrue(result.valid(), result.errors().toString());
         assertEquals(7, result.value().version());
-        assertEquals(List.of("cobwebs", "ender-pearl-cooldown-5", "wind-charge-cooldown-5"),
+        assertEquals(List.of("cobwebs", "mace-disabled", "spear-disabled"),
                 result.value().kits().get("smp").modifierIds());
-        assertEquals(4, result.value().schedule().cycle().size());
+        assertEquals(List.of("smp", "cart", "mace", "spear-mace"), result.value().schedule().cycle()
+                .stream().map(WarzoneControlConfig.Entry::kitId).toList());
+    }
+
+    @Test void fourScheduledKitsComposeTheRequestedCombatRules() {
+        var result = loadDefault();
+        assertTrue(result.valid(), result.errors().toString());
+        var control = result.value();
+        var selector = new ModifierSelector(new java.util.Random(5));
+        var pearl = RestrictionTarget.parse("ENDER_PEARL").orElseThrow();
+        var wind = RestrictionTarget.parse("WIND_CHARGE").orElseThrow();
+        var mace = RestrictionTarget.parse("MACE").orElseThrow();
+        assertFalse(control.gameplay().modifiers().get("ender-pearl-cooldown-5").enabled());
+        assertFalse(control.gameplay().modifiers().get("ender-pearl-cooldown-10").enabled());
+        for (String id : List.of("smp", "cart", "mace", "spear-mace")) {
+            var active = selector.composeExact(control.gameplay(), control.kits().get(id).modifierIds());
+            assertEquals(id.equals("smp") || id.equals("cart"), active.cobwebsAllowed(), id);
+            assertFalse(active.restrictions().containsKey(pearl), id);
+            assertFalse(active.restrictions().containsKey(wind), id);
+            assertEquals(id.equals("cart"), active.cartsAllowed(), id);
+            assertFalse(active.elytraGlidingAllowed(), id);
+            if (id.equals("smp") || id.equals("cart")) {
+                assertEquals(RestrictionMode.DISABLED, active.restrictions().get(mace).mode());
+                assertEquals(RestrictionMode.DISABLED, active.restrictions().get(RestrictionTarget.SPEAR).mode());
+            } else {
+                assertFalse(active.restrictions().containsKey(mace), id);
+                assertFalse(active.restrictions().containsKey(RestrictionTarget.SPEAR), id);
+            }
+            assertEquals(id.equals("mace"), active.restrictions().containsKey(RestrictionTarget.SPEAR_LUNGE), id);
+        }
     }
 
     @Test void schemaSevenRequiresExplicitCombatStasisConfiguration() throws IOException {
@@ -41,7 +73,7 @@ class WarzoneControlConfigLoaderTest {
 
     @Test void enabledKitRejectsUnknownModifier() throws IOException {
         ValidationResult<WarzoneControlConfig> result = load(defaultText().replace(
-                "      - wind-charge-cooldown-5", "      - missing-modifier"));
+                "      - mace-disabled\n      - spear-disabled", "      - missing-modifier"));
         assertFalse(result.valid());
         assertTrue(result.errors().stream().anyMatch(value -> value.contains("kits.smp")
                 && value.contains("Unknown modifier 'missing-modifier'")));
@@ -58,7 +90,7 @@ class WarzoneControlConfigLoaderTest {
 
     @Test void kitRejectsDuplicateModifierEvenWhenCompositionWouldDeduplicate() throws IOException {
         String text = defaultText().replace(
-                "      - wind-charge-cooldown-5", "      - wind-charge-cooldown-5\n      - cobwebs");
+                "      - mace-disabled\n      - spear-disabled", "      - mace-disabled\n      - spear-disabled\n      - cobwebs");
         ValidationResult<WarzoneControlConfig> result = load(text);
         assertFalse(result.valid());
         assertTrue(result.errors().stream().anyMatch(value -> value.contains("kits.smp.modifiers")
@@ -67,7 +99,7 @@ class WarzoneControlConfigLoaderTest {
 
     @Test void kitRejectsConflictingMembers() throws IOException {
         String text = defaultText().replace(
-                "      - wind-charge-cooldown-5", "      - mace-disabled\n      - mace-cooldown");
+                "      - mace-disabled\n      - spear-disabled", "      - mace-disabled\n      - mace-cooldown");
         ValidationResult<WarzoneControlConfig> result = load(text);
         assertFalse(result.valid());
         assertTrue(result.errors().stream().anyMatch(value -> value.contains("kits.smp")
@@ -125,7 +157,7 @@ class WarzoneControlConfigLoaderTest {
 
     @Test void exactScheduleRejectsWholeSpearDisableCombinedWithLungeCooldown() throws IOException {
         String text = defaultText().replace(
-                "      - type: MODIFIERS\n        modifiers:\n          - cobwebs\n          - no-lunge",
+                "      - type: KIT\n        kit: spear-mace",
                 "      - type: MODIFIERS\n        modifiers:\n          - spear-disabled\n          - lunge-cooldown-10");
         ValidationResult<WarzoneControlConfig> result = load(text);
         assertFalse(result.valid());
