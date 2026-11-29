@@ -1,23 +1,23 @@
 item-disabled: |-
-  <red><item> is disabled during <white><meta><red>.
-  <gray>The meta changes in <white><time_left><gray>.
-item-cooldown: "<red>You must wait <white><cooldown_remaining><red> before <action>."
-item-cooldown-started: "<yellow><ready_action> in <white><cooldown><yellow>."
+  <#C0261D><item> is disabled during <#FFF6E0><meta><#C0261D>.
+  <#FFF6E0>The meta changes in <#FFF6E0><time_left><#FFF6E0>.
+item-cooldown: "<#C0261D>You must wait <#FFF6E0><cooldown_remaining><#C0261D> before <action>."
+item-cooldown-started: "<#FFCF1F><ready_action> in <#FFF6E0><cooldown><#FFCF1F>."
 ability-disabled: |-
-  <red><ability> is disabled during <white><meta><red>.
-  <gray>The ordinary item remains usable.
-ability-cooldown: "<red>You must wait <white><cooldown_remaining><red> before <action>."
-ability-cooldown-started: "<yellow><ready_action> in <white><cooldown><yellow>."
+  <#C0261D><ability> is disabled during <#FFF6E0><meta><#C0261D>.
+  <#FFF6E0>The ordinary item remains usable.
+ability-cooldown: "<#C0261D>You must wait <#FFF6E0><cooldown_remaining><#C0261D> before <action>."
+ability-cooldown-started: "<#FFCF1F><ready_action> in <#FFF6E0><cooldown><#FFCF1F>."
 cobweb-unavailable: |-
-  <red>Cobwebs are unavailable during <white><meta><red>.
-  <gray>The meta changes in <white><time_left><gray>.
+  <#C0261D>Cobwebs are unavailable during <#FFF6E0><meta><#C0261D>.
+  <#FFF6E0>The meta changes in <#FFF6E0><time_left><#FFF6E0>.
 elytra-unavailable: |-
-  <red>You cannot begin gliding while combat-tagged under the current Warzone rules.
-  <gray>The meta changes in <white><time_left><gray>.
-firework-unavailable: "<red>You cannot boost with a Firework Rocket while combat-tagged under the current Warzone rules."
-block-place-denied: "<red>You cannot place <white><item><red> under the current MaceGuard block rules."
-block-break-denied: "<red>You cannot break <white><item><red> under the current MaceGuard block rules."
-bucket-use-denied: "<red>You cannot use <white><item><red> here under the current MaceGuard block rules."
+  <#C0261D>You cannot begin gliding while combat-tagged under the current Warzone rules.
+  <#FFF6E0>The meta changes in <#FFF6E0><time_left><#FFF6E0>.
+firework-unavailable: "<#C0261D>You cannot boost with a Firework Rocket while combat-tagged under the current Warzone rules."
+block-place-denied: "<#C0261D>You cannot place <#FFF6E0><item><#C0261D> under the current MaceGuard block rules."
+block-break-denied: "<#C0261D>You cannot break <#FFF6E0><item><#C0261D> under the current MaceGuard block rules."
+bucket-use-denied: "<#C0261D>You cannot use <#FFF6E0><item><#C0261D> here under the current MaceGuard block rules."
 stasis-blocked: |-
-  <red>Your Ender Pearl was identified as a stasis pearl and could not teleport you during Warzone combat. If you believe this was an error, contact a staff member.
-rotation-warning: "<yellow><meta> changes in <white><time_left><yellow>. Next: <next_meta><yellow>."
+  <#C0261D>Your Ender Pearl was identified as a stasis pearl and could not teleport you during Warzone combat. If you believe this was an error, contact a staff member.
+rotation-warning: "<#FFCF1F><meta> changes in <#FFF6E0><time_left><#FFCF1F>. Next: <next_meta><#FFCF1F>."

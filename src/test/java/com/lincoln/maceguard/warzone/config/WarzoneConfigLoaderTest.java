@@ -57,7 +57,7 @@ class WarzoneConfigLoaderTest {
 
     @Test void enabledModifierRequiresPositiveWeight() throws IOException {
         var result = load(modified(yaml ->
-                yaml.set("modifiers.ender-pearl-disabled.weight", 0)));
+                { yaml.set("modifiers.ender-pearl-disabled.enabled", true); yaml.set("modifiers.ender-pearl-disabled.weight", 0); }));
         assertFalse(result.valid());
         assertTrue(result.errors().stream().anyMatch(value ->
                 value.contains("modifiers.ender-pearl-disabled.weight")

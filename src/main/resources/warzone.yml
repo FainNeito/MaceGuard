@@ -227,7 +227,7 @@ modifiers:
 
   ender-pearl-disabled:
     combat-carryover: true
-    enabled: true
+    enabled: false
     weight: 3
     display-name: "<dark_purple>No Ender Pearls"
     description: "<gray>Ender Pearls are disabled in the effective warzone."
