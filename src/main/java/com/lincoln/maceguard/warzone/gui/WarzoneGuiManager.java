@@ -54,8 +54,8 @@ public final class WarzoneGuiManager implements Listener {
     private static final int PAGE_SIZE = 45;
     private static final String NAME_STYLE = "<!italic>";
     private static final String LORE_STYLE = "<!italic><gray>";
-    private static final String GOOD = "<green>";
-    private static final String BAD = "<red>";
+    private static final String GOOD = "<#B6D7A8>";
+    private static final String BAD = "<#C0261D>";
     private static final String SECTION = "<dark_gray>------------";
     private static final int CURRENT_MODIFIER_PREVIEW_LIMIT = 9;
 
@@ -84,37 +84,37 @@ public final class WarzoneGuiManager implements Listener {
                 "<#FFCF1F>Rotation Schedule",
                 "<gray>See the full cycle and when each",
                 "<gray>selection is scheduled to appear.",
-                "<yellow>Click to view schedule"));
+                "<#FFCF1F>Click to view schedule"));
 
         inventory.setItem(29, tagged(Material.CHEST, "main", "kits",
                 "<#F2B66D>Warzone Kits",
                 "<gray>Browse the preset rule combinations",
                 "<gray>used by the rotation.",
-                "<yellow>Click to browse kits"));
+                "<#FFCF1F>Click to browse kits"));
         inventory.setItem(31, tagged(Material.BOOK, "main", "modifiers",
                 "<#F2B66D>Modifiers",
                 "<gray>See every modifier and exactly",
                 "<gray>what each one changes.",
-                "<yellow>Click to browse modifiers"));
+                "<#FFCF1F>Click to browse modifiers"));
         inventory.setItem(33, tagged(Material.SHIELD, "main", "rules",
                 "<#F2B66D>Current Rules",
                 "<gray>Quick view of item and ability",
                 "<gray>rules active right now.",
-                "<yellow>Click to view current rules"));
+                "<#FFCF1F>Click to view current rules"));
 
         if (player.hasPermission("warzonerotator.manage.kit")) {
             inventory.setItem(38, tagged(Material.COMMAND_BLOCK, "main", "kit-set",
-                    "<green>Set Kit Override",
+                    "<#B6D7A8>Set Kit Override",
                     "<gray>Temporarily replace the rotation",
                     "<gray>with a configured kit.",
-                    "<yellow>Click to choose a kit"));
+                    "<#FFCF1F>Click to choose a kit"));
         }
         if (player.hasPermission("warzonerotator.manage.modifier")) {
             inventory.setItem(40, tagged(Material.LIME_DYE, "main", "modifier-batch",
-                    "<green>Edit Modifiers",
+                    "<#B6D7A8>Edit Modifiers",
                     "<gray>Select or deselect several modifiers",
                     "<gray>before applying one override.",
-                    "<yellow>Click to edit the selection"));
+                    "<#FFCF1F>Click to edit the selection"));
         }
 
         open(player, session, inventory);
@@ -124,65 +124,65 @@ public final class WarzoneGuiManager implements Listener {
         boolean scope = runtime.gameplayScopeActive();
         List<String> lore = new ArrayList<>();
         if (scope) {
-            lore.add("<green>Warzone rules are active.");
+            lore.add("<#B6D7A8>Warzone rules are active.");
         } else {
-            lore.add("<red>Warzone gameplay rules are inactive.");
+            lore.add("<#C0261D>Warzone gameplay rules are inactive.");
         }
-        lore.add("<gray>Current: <white>" + selectionName(runtime.rotations().activeSelection()));
+        lore.add("<gray>Current: <#FFF6E0>" + selectionName(runtime.rotations().activeSelection()));
         if (runtime.rotations().state().overrideActive()) {
-            lore.add("<yellow>Manual override active");
+            lore.add("<#FFCF1F>Manual override active");
         } else if (runtime.rotations().scheduleEnabled()) {
-            lore.add("<green>Automatic rotation active");
+            lore.add("<#B6D7A8>Automatic rotation active");
         } else {
-            lore.add("<red>Automatic rotation paused");
+            lore.add("<#C0261D>Automatic rotation paused");
         }
         return item(scope ? Material.RECOVERY_COMPASS : Material.BARRIER,
-                scope ? "<green><bold>Warzone Active" : "<red><bold>Warzone Inactive",
+                scope ? "<#B6D7A8><bold>Warzone Active" : "<#C0261D><bold>Warzone Inactive",
                 lore.toArray(String[]::new));
     }
 
     private String[] currentSummaryLore() {
         ActiveSelection active = runtime.rotations().activeSelection();
         List<String> lore = new ArrayList<>();
-        lore.add("<gray>Selection: <white>" + selectionName(active));
+        lore.add("<gray>Selection: <#FFF6E0>" + selectionName(active));
         appendModifierLines(lore, active.activeSet().modifierIds(), CURRENT_MODIFIER_PREVIEW_LIMIT);
         lore.add(SECTION);
         addEffectiveTiming(lore);
-        lore.add("<aqua>Click for current details");
+        lore.add("<#F2B66D>Click for current details");
         return lore.toArray(String[]::new);
     }
 
     private String[] nextSummaryLore() {
         List<String> lore = new ArrayList<>();
         if (!runtime.rotations().scheduleEnabled()) {
-            lore.add("<red>The automatic schedule is paused.");
+            lore.add("<#C0261D>The automatic schedule is paused.");
             lore.add("<gray>No scheduled transition will run");
             lore.add("<gray>until it is enabled again.");
-            lore.add("<gold>Click to view the configured cycle");
+            lore.add("<#FFCF1F>Click to view the configured cycle");
             return lore.toArray(String[]::new);
         }
 
         WarzoneControlConfig.Entry entry = runtime.rotations().nextSlot().entry();
-        lore.add("<gray>Selection: <white>" + entryDisplayName(entry));
+        lore.add("<gray>Selection: <#FFF6E0>" + entryDisplayName(entry));
         appendEntryModifierPreview(lore, entry, 4);
         lore.add(SECTION);
-        lore.add("<gray>Scheduled: <white>" + runtime.messages().formatInstant(
+        lore.add("<gray>Scheduled: <#FFF6E0>" + runtime.messages().formatInstant(
                 runtime.rotations().state().automaticSlotEndMillis()));
         if (runtime.rotations().state().overrideActive()
                 && runtime.rotations().state().overrideDurationMode() == OverrideDurationMode.UNTIL_CLEARED) {
-            lore.add("<yellow>Manual override will remain active.");
+            lore.add("<#FFCF1F>Manual override will remain active.");
         }
-        lore.add("<aqua>Click for schedule details");
+        lore.add("<#F2B66D>Click for schedule details");
         return lore.toArray(String[]::new);
     }
 
     private void openCurrent(Player player, Session session) {
         session.operation = Operation.MENU;
-        Inventory inventory = inventory(session, Screen.CURRENT, 54, "<aqua><bold>Current Warzone");
+        Inventory inventory = inventory(session, Screen.CURRENT, 54, "<#F2B66D><bold>Current Warzone");
         ActiveSelection active = runtime.rotations().activeSelection();
 
         List<String> selectionLore = new ArrayList<>();
-        selectionLore.add("<gray>Selection: <white>" + selectionName(active));
+        selectionLore.add("<gray>Selection: <#FFF6E0>" + selectionName(active));
         if (active.sourceType() == SelectionSourceType.KIT) {
             WarzoneControlConfig.Kit kit = runtime.controlConfig().kits().get(active.sourceId());
             if (kit != null && kit.description() != null && !kit.description().isBlank()) {
@@ -190,17 +190,17 @@ public final class WarzoneGuiManager implements Listener {
             }
         }
         selectionLore.add(SECTION);
-        selectionLore.add("<gray>Modifiers: <white>" + active.activeSet().modifierIds().size());
-        inventory.setItem(10, item(Material.NETHER_STAR, "<aqua>Active Selection",
+        selectionLore.add("<gray>Modifiers: <#FFF6E0>" + active.activeSet().modifierIds().size());
+        inventory.setItem(10, item(Material.NETHER_STAR, "<#F2B66D>Active Selection",
                 selectionLore.toArray(String[]::new)));
 
         List<String> timingLore = new ArrayList<>();
         addEffectiveTiming(timingLore);
         if (runtime.rotations().scheduleEnabled()) {
-            timingLore.add("<gray>Scheduled boundary: <white>" + runtime.messages().formatInstant(
+            timingLore.add("<gray>Scheduled boundary: <#FFF6E0>" + runtime.messages().formatInstant(
                     runtime.rotations().state().automaticSlotEndMillis()));
         }
-        inventory.setItem(12, item(Material.CLOCK, "<gold>Timing", timingLore.toArray(String[]::new)));
+        inventory.setItem(12, item(Material.CLOCK, "<#FFCF1F>Timing", timingLore.toArray(String[]::new)));
 
         inventory.setItem(14, overrideStatusItem());
         inventory.setItem(16, nextSelectionItem());
@@ -215,15 +215,15 @@ public final class WarzoneGuiManager implements Listener {
             inventory.setItem(31, item(Material.GRAY_DYE, "<gray>No Active Modifiers",
                     "<gray>This selection applies no optional modifiers."));
         } else if (ids.size() > shown) {
-            inventory.setItem(36, item(Material.PAPER, "<yellow>More Active Modifiers",
+            inventory.setItem(36, item(Material.PAPER, "<#FFCF1F>More Active Modifiers",
                     "<gray>" + (ids.size() - shown) + " more modifiers are active.",
                     "<gray>Use All Modifiers to view everything."));
         }
 
         inventory.setItem(45, tagged(Material.ARROW, "back-main", "",
-                "<yellow>Back to Warzone"));
+                "<#FFCF1F>Back to Warzone"));
         inventory.setItem(49, tagged(Material.BOOK, "current-browse-modifiers", "",
-                "<light_purple>Browse All Modifiers",
+                "<#F2B66D>Browse All Modifiers",
                 "<gray>See active and inactive modifiers."));
         open(player, session, inventory);
     }
@@ -237,33 +237,33 @@ public final class WarzoneGuiManager implements Listener {
         }
 
         List<String> lore = new ArrayList<>();
-        lore.add("<yellow>A manual override is replacing");
-        lore.add("<yellow>the automatic selection.");
-        lore.add("<gray>Type: <white>" + sourceTypeName(state.overrideSourceType()));
+        lore.add("<#FFCF1F>A manual override is replacing");
+        lore.add("<#FFCF1F>the automatic selection.");
+        lore.add("<gray>Type: <#FFF6E0>" + sourceTypeName(state.overrideSourceType()));
         if (state.overrideSourceType() == SelectionSourceType.KIT) {
-            lore.add("<gray>Kit: <white>" + kitName(state.overrideSourceId()));
+            lore.add("<gray>Kit: <#FFF6E0>" + kitName(state.overrideSourceId()));
         }
-        lore.add("<gray>Duration: <white>" + expiration());
+        lore.add("<gray>Duration: <#FFF6E0>" + expiration());
         ActiveSelection automatic = runtime.rotations().automaticSelection();
         lore.add(SECTION);
         lore.add("<gray>Automatic underneath:");
-        lore.add("<white>" + selectionName(automatic));
-        return item(Material.LEVER, "<yellow>Manual Override", lore.toArray(String[]::new));
+        lore.add("<#FFF6E0>" + selectionName(automatic));
+        return item(Material.LEVER, "<#FFCF1F>Manual Override", lore.toArray(String[]::new));
     }
 
     private ItemStack nextSelectionItem() {
         if (!runtime.rotations().scheduleEnabled()) {
-            return item(Material.GRAY_DYE, "<red>Schedule Paused",
+            return item(Material.GRAY_DYE, "<#C0261D>Schedule Paused",
                     "<gray>No automatic transition is currently scheduled.");
         }
         WarzoneControlConfig.Entry entry = runtime.rotations().nextSlot().entry();
         List<String> lore = new ArrayList<>();
-        lore.add("<gray>Selection: <white>" + entryDisplayName(entry));
+        lore.add("<gray>Selection: <#FFF6E0>" + entryDisplayName(entry));
         appendEntryModifierPreview(lore, entry, 4);
         lore.add(SECTION);
-        lore.add("<gray>Starts: <white>" + runtime.messages().formatInstant(
+        lore.add("<gray>Starts: <#FFF6E0>" + runtime.messages().formatInstant(
                 runtime.rotations().state().automaticSlotEndMillis()));
-        return item(Material.COMPASS, "<yellow>Next Scheduled", lore.toArray(String[]::new));
+        return item(Material.COMPASS, "<#FFCF1F>Next Scheduled", lore.toArray(String[]::new));
     }
 
     public void openKits(Player player, boolean administrative) {
@@ -280,8 +280,8 @@ public final class WarzoneGuiManager implements Listener {
 
         Inventory inventory = inventory(session, Screen.KITS, 54,
                 session.operation == Operation.KIT_SET
-                        ? "<green><bold>Choose Kit Override"
-                        : "<green><bold>Warzone Kits");
+                        ? "<#B6D7A8><bold>Choose Kit Override"
+                        : "<#B6D7A8><bold>Warzone Kits");
         int from = page * PAGE_SIZE;
         for (int index = from; index < Math.min(kits.size(), from + PAGE_SIZE); index++) {
             WarzoneControlConfig.Kit kit = kits.get(index);
@@ -292,14 +292,14 @@ public final class WarzoneGuiManager implements Listener {
 
             List<String> lore = new ArrayList<>();
             lore.add(kit.description());
-            if (active) lore.add("<green><bold>ACTIVE NOW");
-            else if (next) lore.add("<aqua><bold>UP NEXT");
-            else if (!kit.enabled()) lore.add("<red>Disabled");
+            if (active) lore.add("<#B6D7A8><bold>ACTIVE NOW");
+            else if (next) lore.add("<#F2B66D><bold>UP NEXT");
+            else if (!kit.enabled()) lore.add("<#C0261D>Disabled");
             lore.add(SECTION);
-            lore.add("<gold>Includes: " + inlineModifierNames(kit.modifierIds()));
+            lore.add("<#FFCF1F>Includes: " + inlineModifierNames(kit.modifierIds()));
             lore.add(actionable
-                    ? "<yellow>Click to preview this override"
-                    : "<aqua>Click for kit details");
+                    ? "<#FFCF1F>Click to preview this override"
+                    : "<#F2B66D>Click for kit details");
 
             inventory.setItem(index - from, tagged(
                     kit.enabled() ? kit.icon() : Material.GRAY_DYE,
@@ -311,7 +311,7 @@ public final class WarzoneGuiManager implements Listener {
 
         navigation(inventory, page, kits.size());
         inventory.setItem(49, tagged(Material.ARROW, "back-main", "",
-                "<yellow>Back to Warzone"));
+                "<#FFCF1F>Back to Warzone"));
         open(player, session, inventory);
     }
 
@@ -323,24 +323,24 @@ public final class WarzoneGuiManager implements Listener {
                 && kit.id().equals(runtime.rotations().activeSelection().sourceId());
         boolean next = isNextKit(kit.id());
 
-        Inventory inventory = inventory(session, Screen.KITS, 27, "<green><bold>Kit Details");
+        Inventory inventory = inventory(session, Screen.KITS, 27, "<#B6D7A8><bold>Kit Details");
 
         inventory.setItem(11, item(kit.enabled() ? kit.icon() : Material.GRAY_DYE,
                 kit.displayName(),
                 kit.description(),
-                kit.enabled() ? "<green>Available in rotation" : "<red>Disabled in configuration"));
+                kit.enabled() ? "<#B6D7A8>Available in rotation" : "<#C0261D>Disabled in configuration"));
 
-        inventory.setItem(13, item(Material.BOOK, "<gold>Included Modifiers",
+        inventory.setItem(13, item(Material.BOOK, "<#FFCF1F>Included Modifiers",
                 inlineModifierNames(kit.modifierIds())));
 
         List<String> statusLore = new ArrayList<>();
-        statusLore.add(active ? "<green>Active now" : "<gray>Not active now");
-        statusLore.add(next ? "<aqua>Scheduled next" : "<gray>Not the next scheduled kit");
+        statusLore.add(active ? "<#B6D7A8>Active now" : "<gray>Not active now");
+        statusLore.add(next ? "<#F2B66D>Scheduled next" : "<gray>Not the next scheduled kit");
         inventory.setItem(15, item(active ? Material.LIME_DYE : Material.COMPASS,
-                "<aqua>Rotation Status", statusLore.toArray(String[]::new)));
+                "<#F2B66D>Rotation Status", statusLore.toArray(String[]::new)));
 
         inventory.setItem(22, tagged(Material.ARROW, "back-kits", Integer.toString(session.page),
-                "<yellow>Back to Kits"));
+                "<#FFCF1F>Back to Kits"));
         open(player, session, inventory);
     }
 
@@ -353,15 +353,16 @@ public final class WarzoneGuiManager implements Listener {
     private void openModifiers(Player player, Session session, int page) {
         session.page = page;
         List<WarzoneConfig.Modifier> modifiers = runtime.config().modifiers().values().stream()
-                .sorted(Comparator.comparing(modifier -> plainName(modifier.displayName())))
+                .sorted(Comparator.comparing((WarzoneConfig.Modifier modifier) -> !modifier.enabled())
+                        .thenComparing(modifier -> plainName(modifier.displayName())))
                 .toList();
 
         Inventory inventory = inventory(session, Screen.MODIFIERS, 54,
                 switch (session.operation) {
-                    case MODIFIER_BATCH -> "<green><bold>Edit Warzone Modifiers";
-                    case MODIFIER_ADD -> "<green><bold>Add Warzone Modifier";
-                    case MODIFIER_REMOVE -> "<red><bold>Remove Warzone Modifier";
-                    default -> "<light_purple><bold>Warzone Modifiers";
+                    case MODIFIER_BATCH -> "<#B6D7A8><bold>Edit Warzone Modifiers";
+                    case MODIFIER_ADD -> "<#B6D7A8><bold>Add Warzone Modifier";
+                    case MODIFIER_REMOVE -> "<#C0261D><bold>Remove Warzone Modifier";
+                    default -> "<#F2B66D><bold>Warzone Modifiers";
                 });
 
         int from = page * PAGE_SIZE;
@@ -378,14 +379,14 @@ public final class WarzoneGuiManager implements Listener {
             int removals = added(List.copyOf(session.draftModifiers),
                     session.originalModifiers).size();
             inventory.setItem(51, tagged(Material.WRITABLE_BOOK, BATCH_REVIEW, "",
-                    "<green>Review Changes",
-                    "<gray>Selected: <white>" + session.draftModifiers.size(),
-                    "<green>Added: <white>" + additions,
-                    "<red>Removed: <white>" + removals,
-                    "<yellow>Click to preview the full selection"));
+                    "<#B6D7A8>Review Changes",
+                    "<gray>Selected: <#FFF6E0>" + session.draftModifiers.size(),
+                    "<#B6D7A8>Added: <#FFF6E0>" + additions,
+                    "<#C0261D>Removed: <#FFF6E0>" + removals,
+                    "<#FFCF1F>Click to preview the full selection"));
         }
         inventory.setItem(49, tagged(Material.ARROW, "back-main", "",
-                "<yellow>Back to Warzone"));
+                "<#FFCF1F>Back to Warzone"));
         open(player, session, inventory);
     }
 
@@ -405,7 +406,7 @@ public final class WarzoneGuiManager implements Listener {
 
             List<String> lore = modifierSummaryLore(modifier, selected);
             if (session.operation == Operation.MODIFIER_BATCH) {
-                lore.add(drafted ? "<green>Selected for override" : "<gray>Not selected for override");
+                lore.add(drafted ? "<#B6D7A8>Selected for override" : "<gray>Not selected for override");
             }
             lore.add(modifierClickHint(session, actionable));
 
@@ -426,18 +427,18 @@ public final class WarzoneGuiManager implements Listener {
     }
 
     private String modifierClickHint(Session session, boolean actionable) {
-        if (!actionable) return "<aqua>Click for modifier details";
+        if (!actionable) return "<#F2B66D>Click for modifier details";
         return session.operation == Operation.MODIFIER_BATCH
-                ? "<yellow>Click to toggle this modifier" : "<yellow>Click to preview this change";
+                ? "<#FFCF1F>Click to toggle this modifier" : "<#FFCF1F>Click to preview this change";
     }
 
     private List<String> modifierSummaryLore(WarzoneConfig.Modifier modifier, boolean active) {
         List<String> lore = new ArrayList<>();
         lore.add(modifier.description());
-        lore.add(active ? "<green><bold>ACTIVE NOW" : "<dark_gray>Not active");
-        if (!modifier.enabled()) lore.add("<red>Disabled in configuration");
+        lore.add(active ? "<#B6D7A8><bold>ACTIVE NOW" : "<dark_gray>Not active");
+        if (!modifier.enabled()) lore.add("<#C0261D>Disabled in configuration");
         lore.add(SECTION);
-        lore.add("<gold>Gameplay");
+        lore.add("<#FFCF1F>Gameplay");
         appendGameplayLines(lore, modifier, 3);
         return lore;
     }
@@ -447,14 +448,14 @@ public final class WarzoneGuiManager implements Listener {
         String name = modifier == null ? humanizeIdentifier(fallbackId) : modifier.displayName();
         List<String> lore = new ArrayList<>();
         if (modifier == null) {
-            lore.add("<red>This modifier is missing from configuration.");
+            lore.add("<#C0261D>This modifier is missing from configuration.");
         } else {
             lore.add(modifier.description());
             lore.add(SECTION);
             appendGameplayLines(lore, modifier, 3);
         }
-        if (active) lore.add("<green>Active now");
-        if (clickable) lore.add("<aqua>Click for details");
+        if (active) lore.add("<#B6D7A8>Active now");
+        if (clickable) lore.add("<#F2B66D>Click for details");
         Material material = modifier == null ? Material.BARRIER : active ? Material.LIME_DYE : Material.PAPER;
         return item(material, name, lore.toArray(String[]::new));
     }
@@ -467,25 +468,25 @@ public final class WarzoneGuiManager implements Listener {
         }
 
         boolean active = runtime.rotations().active().modifierIds().contains(modifier.id());
-        Inventory inventory = inventory(session, Screen.MODIFIERS, 27, "<light_purple><bold>Modifier Details");
+        Inventory inventory = inventory(session, Screen.MODIFIERS, 27, "<#F2B66D><bold>Modifier Details");
 
         List<String> overview = new ArrayList<>();
         overview.add(modifier.description());
-        overview.add(active ? "<green>Active now" : "<gray>Not active now");
+        overview.add(active ? "<#B6D7A8>Active now" : "<gray>Not active now");
         overview.add(modifier.enabled()
-                ? "<green>Available to the rotation"
-                : "<red>Disabled in configuration");
+                ? "<#B6D7A8>Available to the rotation"
+                : "<#C0261D>Disabled in configuration");
         inventory.setItem(11, item(active ? Material.LIME_DYE : Material.PAPER,
                 modifier.displayName(), overview.toArray(String[]::new)));
 
         List<String> rules = new ArrayList<>();
         appendGameplayLines(rules, modifier, Integer.MAX_VALUE);
-        inventory.setItem(13, item(Material.SHIELD, "<gold>Gameplay Rules",
+        inventory.setItem(13, item(Material.SHIELD, "<#FFCF1F>Gameplay Rules",
                 rules.toArray(String[]::new)));
 
         List<String> behavior = new ArrayList<>();
         behavior.add("<gray>Combat carryover: "
-                + (modifier.combatCarryover() ? "<green>Yes" : "<gray>No"));
+                + (modifier.combatCarryover() ? "<#B6D7A8>Yes" : "<gray>No"));
         if (modifier.combatCarryover()) {
             behavior.add("<dark_gray>Can remain effective during an");
             behavior.add("<dark_gray>existing fight after leaving the zone.");
@@ -493,16 +494,16 @@ public final class WarzoneGuiManager implements Listener {
         List<String> conflicts = conflictingModifierNames(modifier.id());
         if (!conflicts.isEmpty()) {
             behavior.add(SECTION);
-            behavior.add("<gold>Cannot combine with");
-            conflicts.forEach(name -> behavior.add("<dark_gray>• <white>" + name));
+            behavior.add("<#FFCF1F>Cannot combine with");
+            conflicts.forEach(name -> behavior.add("<dark_gray>• <#FFF6E0>" + name));
         } else {
             behavior.add("<gray>No configured conflicts.");
         }
-        inventory.setItem(15, item(Material.REPEATER, "<aqua>Rotation Behavior",
+        inventory.setItem(15, item(Material.REPEATER, "<#F2B66D>Rotation Behavior",
                 behavior.toArray(String[]::new)));
 
         inventory.setItem(22, tagged(Material.ARROW, "back-modifiers", Integer.toString(session.page),
-                "<yellow>Back to Modifiers"));
+                "<#FFCF1F>Back to Modifiers"));
         open(player, session, inventory);
     }
 
@@ -519,7 +520,7 @@ public final class WarzoneGuiManager implements Listener {
         List<Integer> order = scheduleOrder(cycle.size(), current);
         int normalizedPage = normalizePage(page, order.size());
         session.page = normalizedPage;
-        Inventory inventory = inventory(session, Screen.SCHEDULE, 54, "<gold><bold>Warzone Schedule");
+        Inventory inventory = inventory(session, Screen.SCHEDULE, 54, "<#FFCF1F><bold>Warzone Schedule");
         int from = normalizedPage * PAGE_SIZE;
 
         for (int displayIndex = from; displayIndex < Math.min(order.size(), from + PAGE_SIZE); displayIndex++) {
@@ -528,8 +529,8 @@ public final class WarzoneGuiManager implements Listener {
             boolean isCurrent = index == current;
             boolean isNext = index == next;
             List<String> lore = scheduleEntryLore(index, entry, current, next, false);
-            String prefix = isCurrent ? "<green><bold>NOW <dark_gray>• "
-                    : isNext ? "<aqua><bold>NEXT <dark_gray>• " : "<gold>";
+            String prefix = isCurrent ? "<#B6D7A8><bold>NOW <dark_gray>• "
+                    : isNext ? "<#F2B66D><bold>NEXT <dark_gray>• " : "<#FFCF1F>";
             inventory.setItem(displayIndex - from, tagged(
                     isCurrent ? Material.LIME_DYE : isNext ? Material.COMPASS : Material.CLOCK,
                     "schedule-entry",
@@ -540,7 +541,7 @@ public final class WarzoneGuiManager implements Listener {
 
         navigation(inventory, normalizedPage, order.size());
         inventory.setItem(48, tagged(Material.ARROW, "back-main", "",
-                "<yellow>Back to Warzone"));
+                "<#FFCF1F>Back to Warzone"));
         inventory.setItem(49, scheduleOverview());
         open(player, session, inventory);
     }
@@ -558,7 +559,7 @@ public final class WarzoneGuiManager implements Listener {
         List<String> lore = scheduleEntryLore(index, entry, current, next, true);
 
         Inventory inventory = inventory(session, Screen.SCHEDULE, 27,
-                "<gold><bold>Scheduled Selection");
+                "<#FFCF1F><bold>Scheduled Selection");
         inventory.setItem(11, scheduleTimingItem());
         inventory.setItem(13, item(
                 index == current ? Material.LIME_DYE : index == next ? Material.COMPASS : Material.CLOCK,
@@ -569,11 +570,11 @@ public final class WarzoneGuiManager implements Listener {
                 origin, returnPage, cycle.size());
         int backSlot = navigation.showFullSchedule() ? 21 : 22;
         inventory.setItem(backSlot, tagged(Material.ARROW, navigation.backType(), navigation.backValue(),
-                "<yellow>" + navigation.backLabel()));
+                "<#FFCF1F>" + navigation.backLabel()));
         if (navigation.showFullSchedule()) {
             inventory.setItem(23, tagged(Material.CLOCK, "view-schedule",
                     Integer.toString(navigation.fullSchedulePage()),
-                    "<gold>View Full Schedule",
+                    "<#FFCF1F>View Full Schedule",
                     "<gray>Browse every configured schedule entry."));
         }
         open(player, session, inventory);
@@ -583,21 +584,21 @@ public final class WarzoneGuiManager implements Listener {
         WarzoneControlConfig.Schedule schedule = runtime.controlConfig().schedule();
         List<String> lore = new ArrayList<>();
         lore.add(runtime.rotations().scheduleEnabled()
-                ? "<green>Automatic rotation enabled"
-                : "<red>Automatic rotation paused");
-        lore.add("<gray>Changes: <white>" + cadenceName(schedule));
-        lore.add("<gray>At: <white>" + schedule.time() + " <dark_gray>(" + zoneName(schedule) + ")");
-        lore.add("<gray>Selections in cycle: <white>" + schedule.cycle().size());
+                ? "<#B6D7A8>Automatic rotation enabled"
+                : "<#C0261D>Automatic rotation paused");
+        lore.add("<gray>Changes: <#FFF6E0>" + cadenceName(schedule));
+        lore.add("<gray>At: <#FFF6E0>" + schedule.time() + " <dark_gray>(" + zoneName(schedule) + ")");
+        lore.add("<gray>Selections in cycle: <#FFF6E0>" + schedule.cycle().size());
         if (runtime.rotations().scheduleEnabled()) {
             lore.add(SECTION);
             lore.add("<gray>Next change:");
-            lore.add("<white>" + runtime.messages().formatInstant(
+            lore.add("<#FFF6E0>" + runtime.messages().formatInstant(
                     runtime.rotations().state().automaticSlotEndMillis()));
         }
         return item(runtime.rotations().scheduleEnabled() ? Material.COMPASS : Material.GRAY_DYE,
                 runtime.rotations().scheduleEnabled()
-                        ? "<aqua>Schedule Overview"
-                        : "<red>Schedule Paused",
+                        ? "<#F2B66D>Schedule Overview"
+                        : "<#C0261D>Schedule Paused",
                 lore.toArray(String[]::new));
     }
 
@@ -605,37 +606,37 @@ public final class WarzoneGuiManager implements Listener {
         WarzoneControlConfig.Schedule schedule = runtime.controlConfig().schedule();
         List<String> lore = new ArrayList<>();
         lore.add(runtime.rotations().scheduleEnabled()
-                ? "<green>Automatic rotation enabled"
-                : "<red>Automatic rotation paused");
-        lore.add("<gray>Cadence: <white>" + cadenceName(schedule));
-        lore.add("<gray>Time: <white>" + schedule.time() + " <dark_gray>(" + zoneName(schedule) + ")");
+                ? "<#B6D7A8>Automatic rotation enabled"
+                : "<#C0261D>Automatic rotation paused");
+        lore.add("<gray>Cadence: <#FFF6E0>" + cadenceName(schedule));
+        lore.add("<gray>Time: <#FFF6E0>" + schedule.time() + " <dark_gray>(" + zoneName(schedule) + ")");
         if (runtime.rotations().scheduleEnabled()) {
             lore.add("<gray>Current slot ends:");
-            lore.add("<white>" + runtime.messages().formatInstant(
+            lore.add("<#FFF6E0>" + runtime.messages().formatInstant(
                     runtime.rotations().state().automaticSlotEndMillis()));
         }
-        return item(Material.CLOCK, "<aqua>Schedule Timing", lore.toArray(String[]::new));
+        return item(Material.CLOCK, "<#F2B66D>Schedule Timing", lore.toArray(String[]::new));
     }
 
     private ItemStack currentSelectionItem() {
         ActiveSelection active = runtime.rotations().activeSelection();
         List<String> lore = new ArrayList<>();
-        lore.add("<gray>Selection: <white>" + selectionName(active));
+        lore.add("<gray>Selection: <#FFF6E0>" + selectionName(active));
         appendModifierLines(lore, active.activeSet().modifierIds(), 5);
-        return item(Material.NETHER_STAR, "<aqua>Current Warzone", lore.toArray(String[]::new));
+        return item(Material.NETHER_STAR, "<#F2B66D>Current Warzone", lore.toArray(String[]::new));
     }
 
     private List<String> scheduleEntryLore(int index, WarzoneControlConfig.Entry entry,
                                            int current, int next, boolean detailed) {
         List<String> lore = new ArrayList<>();
         if (index == current) {
-            lore.add("<green><bold>Current automatic slot");
+            lore.add("<#B6D7A8><bold>Current automatic slot");
             if (runtime.rotations().state().overrideActive()) {
-                lore.add("<yellow>A manual override is currently");
-                lore.add("<yellow>replacing this selection.");
+                lore.add("<#FFCF1F>A manual override is currently");
+                lore.add("<#FFCF1F>replacing this selection.");
             }
         } else if (index == next) {
-            lore.add("<aqua><bold>Next scheduled slot");
+            lore.add("<#F2B66D><bold>Next scheduled slot");
         } else {
             lore.add("<gray>Later in the rotation");
         }
@@ -644,29 +645,29 @@ public final class WarzoneGuiManager implements Listener {
             case KIT -> {
                 WarzoneControlConfig.Kit kit = runtime.controlConfig().kits().get(entry.kitId());
                 if (kit == null) {
-                    lore.add("<red>Configured kit is unavailable.");
+                    lore.add("<#C0261D>Configured kit is unavailable.");
                 } else {
                     lore.add("<gray>" + kit.description());
                     lore.add(SECTION);
-                    lore.add("<gold>Modifiers");
+                    lore.add("<#FFCF1F>Modifiers");
                     appendModifierLines(lore, kit.modifierIds(), detailed ? Integer.MAX_VALUE : 4);
                 }
             }
             case MODIFIERS -> {
                 lore.add("<gray>A fixed set of modifiers.");
                 lore.add(SECTION);
-                lore.add("<gold>Modifiers");
+                lore.add("<#FFCF1F>Modifiers");
                 appendModifierLines(lore, entry.modifierIds(), detailed ? Integer.MAX_VALUE : 4);
             }
             case RANDOM -> {
                 WarzoneConfig.Selection selection = runtime.config().selection();
                 lore.add("<gray>Chooses a fresh weighted combination.");
                 lore.add(SECTION);
-                lore.add("<gray>Modifier count: <white>" + selection.minimum()
+                lore.add("<gray>Modifier count: <#FFF6E0>" + selection.minimum()
                         + (selection.minimum() == selection.maximum()
                         ? "" : "-" + selection.maximum()));
                 lore.add("<gray>Avoid identical repeat: "
-                        + (selection.preventIdenticalRepeat() ? "<green>Yes" : "<gray>No"));
+                        + (selection.preventIdenticalRepeat() ? "<#B6D7A8>Yes" : "<gray>No"));
                 if (detailed) {
                     lore.add("<gray>Only enabled, compatible modifiers");
                     lore.add("<gray>can be selected.");
@@ -675,7 +676,7 @@ public final class WarzoneGuiManager implements Listener {
             case NONE -> lore.add("<gray>No optional modifiers are applied.");
         }
 
-        if (!detailed) lore.add("<aqua>Click for full details");
+        if (!detailed) lore.add("<#F2B66D>Click for full details");
         return lore;
     }
 
@@ -691,16 +692,16 @@ public final class WarzoneGuiManager implements Listener {
 
     private void openRules(Player player, Session session) {
         session.operation = Operation.MENU;
-        Inventory inventory = inventory(session, Screen.RULES, 54, "<aqua><bold>Current Warzone Rules");
+        Inventory inventory = inventory(session, Screen.RULES, 54, "<#F2B66D><bold>Current Warzone Rules");
         WarzoneConfig.ActiveSet active = runtime.rotations().active();
         boolean scope = runtime.gameplayScopeActive();
 
         inventory.setItem(4, item(scope ? Material.SHIELD : Material.BARRIER,
-                scope ? "<green><bold>Rules Active" : "<red><bold>Rules Inactive",
+                scope ? "<#B6D7A8><bold>Rules Active" : "<#C0261D><bold>Rules Inactive",
                 scope
                         ? "<gray>These are the effective rules inside the Warzone."
                         : "<gray>The Warzone scope is not currently active.",
-                "<gray>Selection: <white>" + selectionName(runtime.rotations().activeSelection())));
+                "<gray>Selection: <#FFF6E0>" + selectionName(runtime.rotations().activeSelection())));
 
         List<RestrictionTarget> targets = runtime.config().targetPolicies().keySet().stream()
                 .sorted(Comparator.comparing(WarzoneMessageService::friendly))
@@ -712,27 +713,27 @@ public final class WarzoneGuiManager implements Listener {
             inventory.setItem(slots[index], ruleItem(target, active, scope));
         }
         if (targets.size() > slots.length) {
-            inventory.setItem(43, item(Material.PAPER, "<yellow>Additional Rules Configured",
-                    "<gray>Not shown on this page: <white>" + (targets.size() - slots.length),
-                    "<yellow>Some configured rules do not fit here."));
+            inventory.setItem(43, item(Material.PAPER, "<#FFCF1F>Additional Rules Configured",
+                    "<gray>Not shown on this page: <#FFF6E0>" + (targets.size() - slots.length),
+                    "<#FFCF1F>Some configured rules do not fit here."));
         }
 
-        inventory.setItem(38, item(Material.COBWEB, "<white>Cobwebs",
+        inventory.setItem(38, item(Material.COBWEB, "<#FFF6E0>Cobwebs",
                 !scope ? "<dark_gray>Inactive"
-                        : active.cobwebsAllowed() ? "<green>Allowed" : "<red>Disabled",
+                        : active.cobwebsAllowed() ? "<#B6D7A8>Allowed" : "<#C0261D>Disabled",
                 "<gray>Temporary Warzone cobweb placement"));
         List<String> elytraLore = new ArrayList<>();
         elytraLore.add(!scope ? "<dark_gray>Inactive"
-                : active.elytraGlidingAllowed() ? "<green>Gliding allowed" : "<red>Disabled");
+                : active.elytraGlidingAllowed() ? "<#B6D7A8>Gliding allowed" : "<#C0261D>Disabled");
         if (scope && active.elytraGlidingAllowed()) {
-            elytraLore.add("<red>Firework boosting disabled");
+            elytraLore.add("<#C0261D>Firework boosting disabled");
         }
-        inventory.setItem(40, item(Material.ELYTRA, "<aqua>Elytra",
+        inventory.setItem(40, item(Material.ELYTRA, "<#F2B66D>Elytra",
                 elytraLore.toArray(String[]::new)));
         inventory.setItem(42, nextSelectionItem());
 
         inventory.setItem(49, tagged(Material.ARROW, "back-main", "",
-                "<yellow>Back to Warzone"));
+                "<#FFCF1F>Back to Warzone"));
         open(player, session, inventory);
     }
 
@@ -744,10 +745,10 @@ public final class WarzoneGuiManager implements Listener {
         WarzoneConfig.TargetPolicy policy = runtime.config().targetPolicies().get(target);
         if (policy != null) {
             lore.add(SECTION);
-            if (policy.canDisable()) lore.add("<gray>Can rotate to: <red>Disabled");
-            if (policy.canCooldown()) lore.add("<gray>Can rotate to: <yellow>Cooldown");
+            if (policy.canDisable()) lore.add("<gray>Can rotate to: <#C0261D>Disabled");
+            if (policy.canCooldown()) lore.add("<gray>Can rotate to: <#FFCF1F>Cooldown");
         }
-        return item(material, "<white>" + name, lore.toArray(String[]::new));
+        return item(material, "<#FFF6E0>" + name, lore.toArray(String[]::new));
     }
 
     private String currentRule(RestrictionTarget target, WarzoneConfig.ActiveSet active, boolean scope) {
@@ -757,11 +758,11 @@ public final class WarzoneGuiManager implements Listener {
         if ((target == RestrictionTarget.SPEAR_DAMAGE || target == RestrictionTarget.SPEAR_LUNGE)
                 && active.restrictions().get(RestrictionTarget.SPEAR) != null
                 && active.restrictions().get(RestrictionTarget.SPEAR).mode() == RestrictionMode.DISABLED) {
-            return "<red>Disabled <dark_gray>• Spears disabled";
+            return "<#C0261D>Disabled <dark_gray>• Spears disabled";
         }
-        if (restriction == null) return "<green>Allowed";
-        if (restriction.mode() == RestrictionMode.DISABLED) return "<red>Disabled";
-        return "<yellow>" + readableDuration(restriction.cooldown()) + " cooldown";
+        if (restriction == null) return "<#B6D7A8>Allowed";
+        if (restriction.mode() == RestrictionMode.DISABLED) return "<#C0261D>Disabled";
+        return "<#FFCF1F>" + readableDuration(restriction.cooldown()) + " cooldown";
     }
 
     private Material ruleIcon(RestrictionTarget target) {
@@ -782,19 +783,19 @@ public final class WarzoneGuiManager implements Listener {
         session.proposedModifiers = proposed.modifierIds();
         session.proposedSet = proposed;
 
-        Inventory inventory = inventory(session, Screen.PREVIEW, 27, "<gold><bold>Confirm Warzone Change");
+        Inventory inventory = inventory(session, Screen.PREVIEW, 27, "<#FFCF1F><bold>Confirm Warzone Change");
         ActiveSelection current = runtime.rotations().activeSelection();
 
         List<String> currentLore = new ArrayList<>();
-        currentLore.add("<gray>Selection: <white>" + selectionName(current));
+        currentLore.add("<gray>Selection: <#FFF6E0>" + selectionName(current));
         appendModifierLines(currentLore, current.activeSet().modifierIds(), Integer.MAX_VALUE);
-        inventory.setItem(10, item(Material.RED_STAINED_GLASS_PANE, "<red>Current",
+        inventory.setItem(10, item(Material.RED_STAINED_GLASS_PANE, "<#C0261D>Current",
                 currentLore.toArray(String[]::new)));
 
         List<String> proposedLore = new ArrayList<>();
-        proposedLore.add("<gray>Selection: <white>" + proposedSelectionName(proposedType, proposedId));
+        proposedLore.add("<gray>Selection: <#FFF6E0>" + proposedSelectionName(proposedType, proposedId));
         proposedLore.add(SECTION);
-        proposedLore.add("<gold>Modifiers");
+        proposedLore.add("<#FFCF1F>Modifiers");
         appendModifierLines(proposedLore, proposed.modifierIds(), Integer.MAX_VALUE);
 
         List<String> added = added(current.activeSet().modifierIds(), proposed.modifierIds());
@@ -802,57 +803,57 @@ public final class WarzoneGuiManager implements Listener {
         if (!added.isEmpty() || !removed.isEmpty()) {
             proposedLore.add(SECTION);
             if (!added.isEmpty()) {
-                proposedLore.add("<green>Added");
-                added.forEach(id -> proposedLore.add("<green>+ <white>" + modifierName(id)));
+                proposedLore.add("<#B6D7A8>Added");
+                added.forEach(id -> proposedLore.add("<#B6D7A8>+ <#FFF6E0>" + modifierName(id)));
             }
             if (!removed.isEmpty()) {
-                proposedLore.add("<red>Removed");
-                removed.forEach(id -> proposedLore.add("<red>- <white>" + modifierName(id)));
+                proposedLore.add("<#C0261D>Removed");
+                removed.forEach(id -> proposedLore.add("<#C0261D>- <#FFF6E0>" + modifierName(id)));
             }
         }
 
         if (current.sourceType() == SelectionSourceType.KIT && operation != Operation.KIT_SET) {
             proposedLore.add(SECTION);
-            proposedLore.add("<yellow>This creates a custom override");
-            proposedLore.add("<yellow>instead of changing the active kit.");
+            proposedLore.add("<#FFCF1F>This creates a custom override");
+            proposedLore.add("<#FFCF1F>instead of changing the active kit.");
         }
 
-        inventory.setItem(13, item(Material.WRITABLE_BOOK, "<yellow>Proposed",
+        inventory.setItem(13, item(Material.WRITABLE_BOOK, "<#FFCF1F>Proposed",
                 proposedLore.toArray(String[]::new)));
         inventory.setItem(16, tagged(Material.LIME_CONCRETE, "action", "confirm",
-                "<green><bold>Continue",
+                "<#B6D7A8><bold>Continue",
                 "<gray>Choose how long this override lasts."));
         inventory.setItem(18, tagged(Material.RED_CONCRETE, "action", "cancel",
-                "<red><bold>Cancel",
+                "<#C0261D><bold>Cancel",
                 "<gray>Discard this change."));
         open(player, session, inventory);
     }
 
     private void openDuration(Player player, Session session) {
-        Inventory inventory = inventory(session, Screen.DURATION, 27, "<gold><bold>Override Duration");
+        Inventory inventory = inventory(session, Screen.DURATION, 27, "<#FFCF1F><bold>Override Duration");
 
         List<String> pending = new ArrayList<>();
-        pending.add("<gray>Selection: <white>" + proposedSelectionName(
+        pending.add("<gray>Selection: <#FFF6E0>" + proposedSelectionName(
                 session.proposedType, session.proposedId));
         appendModifierLines(pending, session.proposedModifiers, 5);
-        inventory.setItem(4, item(Material.WRITABLE_BOOK, "<aqua>Pending Selection",
+        inventory.setItem(4, item(Material.WRITABLE_BOOK, "<#F2B66D>Pending Selection",
                 pending.toArray(String[]::new)));
 
-        inventory.setItem(11, tagged(Material.CLOCK, "duration", "1h", "<yellow>One Hour",
+        inventory.setItem(11, tagged(Material.CLOCK, "duration", "1h", "<#FFCF1F>One Hour",
                 "<gray>Ends one hour after confirmation."));
         if (runtime.rotations().scheduleEnabled()) {
             inventory.setItem(13, tagged(Material.COMPASS, "duration", "next",
-                    "<aqua>Until Next Scheduled Change",
-                    "<gray>Ends: <white>" + runtime.messages().formatInstant(
+                    "<#F2B66D>Until Next Scheduled Change",
+                    "<gray>Ends: <#FFF6E0>" + runtime.messages().formatInstant(
                             runtime.rotations().state().automaticSlotEndMillis()),
-                    "<gray>Then: <white>" + entryDisplayName(runtime.rotations().nextSlot().entry())));
+                    "<gray>Then: <#FFF6E0>" + entryDisplayName(runtime.rotations().nextSlot().entry())));
         } else {
-            inventory.setItem(13, item(Material.GRAY_DYE, "<red>Until Next Scheduled Change",
+            inventory.setItem(13, item(Material.GRAY_DYE, "<#C0261D>Until Next Scheduled Change",
                     "<gray>Unavailable while the automatic",
                     "<gray>schedule is paused."));
         }
         inventory.setItem(15, tagged(Material.LEVER, "duration", "manual",
-                "<light_purple>Until Manually Cleared",
+                "<#F2B66D>Until Manually Cleared",
                 "<gray>Stays active across reloads and restarts",
                 "<gray>until a staff member clears it."));
         open(player, session, inventory);
@@ -889,7 +890,7 @@ public final class WarzoneGuiManager implements Listener {
                 case SCHEDULE -> scheduleClick(player, session, type, value);
             }
         } catch (IllegalArgumentException | IllegalStateException ex) {
-            player.sendMessage(gui("<red><bold>Warzone change rejected</bold> <dark_gray>• <gray>"
+            player.sendMessage(gui("<#C0261D><bold>Warzone change rejected</bold> <dark_gray>• <gray>"
                     + ex.getMessage()));
             sessions.remove(player.getUniqueId());
             player.closeInventory();
@@ -1005,7 +1006,7 @@ public final class WarzoneGuiManager implements Listener {
     private void reviewModifierDraft(Player player, Session session) {
         requireUnchangedOriginal(session);
         if (session.draftModifiers.equals(new LinkedHashSet<>(session.originalModifiers))) {
-            player.sendMessage(gui("<yellow>Select or deselect a modifier before reviewing."));
+            player.sendMessage(gui("<#FFCF1F>Select or deselect a modifier before reviewing."));
             return;
         }
         requireKitDetachmentPermission(hasCustomCombinationPermission(player));
@@ -1017,7 +1018,7 @@ public final class WarzoneGuiManager implements Listener {
             openPreview(player, clearing ? Operation.MODIFIER_CLEAR : session.operation,
                     SelectionSourceType.CUSTOM_OVERRIDE, null, proposed);
         } catch (IllegalArgumentException rejected) {
-            player.sendMessage(gui("<red>Selection rejected: <gray>" + rejected.getMessage()));
+            player.sendMessage(gui("<#C0261D>Selection rejected: <gray>" + rejected.getMessage()));
         }
     }
 
@@ -1131,7 +1132,7 @@ public final class WarzoneGuiManager implements Listener {
 
         sessions.remove(player.getUniqueId());
         player.closeInventory();
-        player.sendMessage(gui("<green><bold>Warzone override applied</bold> <dark_gray>• <gray>Duration: <white>"
+        player.sendMessage(gui("<#B6D7A8><bold>Warzone override applied</bold> <dark_gray>• <gray>Duration: <#FFF6E0>"
                 + friendly(mode)));
     }
 
@@ -1239,11 +1240,11 @@ public final class WarzoneGuiManager implements Listener {
     private void navigation(Inventory inventory, int page, int total) {
         if (page > 0) {
             inventory.setItem(45, tagged(Material.ARROW, "page",
-                    Integer.toString(page - 1), "<yellow>Previous Page"));
+                    Integer.toString(page - 1), "<#FFCF1F>Previous Page"));
         }
         if ((page + 1) * PAGE_SIZE < total) {
             inventory.setItem(53, tagged(Material.ARROW, "page",
-                    Integer.toString(page + 1), "<yellow>Next Page"));
+                    Integer.toString(page + 1), "<#FFCF1F>Next Page"));
         }
     }
 
@@ -1324,7 +1325,7 @@ public final class WarzoneGuiManager implements Listener {
             case MODIFIERS -> appendModifierLines(lore, entry.modifierIds(), limit);
             case RANDOM -> {
                 WarzoneConfig.Selection selection = runtime.config().selection();
-                lore.add("<dark_gray>• <gray>Randomly chooses <white>" + selection.minimum()
+                lore.add("<dark_gray>• <gray>Randomly chooses <#FFF6E0>" + selection.minimum()
                         + (selection.minimum() == selection.maximum()
                         ? "" : "-" + selection.maximum()) + " <gray>modifiers");
             }
@@ -1339,14 +1340,14 @@ public final class WarzoneGuiManager implements Listener {
                 .forEach(entry -> {
                     WarzoneConfig.Restriction restriction = entry.getValue();
                     String rule = restriction.mode() == RestrictionMode.DISABLED
-                            ? "<red>Disabled"
-                            : "<yellow>" + readableDuration(restriction.cooldown()) + " cooldown";
-                    lines.add("<dark_gray>• <white>" + WarzoneMessageService.friendly(entry.getKey())
+                            ? "<#C0261D>Disabled"
+                            : "<#FFCF1F>" + readableDuration(restriction.cooldown()) + " cooldown";
+                    lines.add("<dark_gray>• <#FFF6E0>" + WarzoneMessageService.friendly(entry.getKey())
                             + ": " + rule);
                 });
         modifier.effects().stream()
                 .sorted(Comparator.comparing(Enum::name))
-                .forEach(effect -> lines.add("<dark_gray>• <white>" + effectDisplay(effect)));
+                .forEach(effect -> lines.add("<dark_gray>• <#FFF6E0>" + effectDisplay(effect)));
 
         if (lines.isEmpty()) {
             lore.add("<dark_gray>• <gray>No direct item restrictions");
@@ -1361,9 +1362,9 @@ public final class WarzoneGuiManager implements Listener {
 
     private String effectDisplay(WarzoneConfig.Effect effect) {
         return switch (effect) {
-            case COBWEBS -> "<green>Cobweb placement enabled";
-            case CARTS -> "<green>TNT carts, rails, and safe fire enabled";
-            case ELYTRA_NO_ROCKETS -> "<green>Elytra gliding <dark_gray>• <red>No rocket boosting";
+            case COBWEBS -> "<#B6D7A8>Cobweb placement enabled";
+            case CARTS -> "<#B6D7A8>TNT carts, rails, and safe fire enabled";
+            case ELYTRA_NO_ROCKETS -> "<#B6D7A8>Elytra gliding <dark_gray>• <#C0261D>No rocket boosting";
         };
     }
 
@@ -1383,7 +1384,7 @@ public final class WarzoneGuiManager implements Listener {
     private String modifierName(String id) {
         if (id == null || id.isBlank()) return "<gray>None";
         WarzoneConfig.Modifier modifier = runtime.config().modifiers().get(id);
-        return modifier == null ? "<white>" + humanizeIdentifier(id) : modifier.displayName();
+        return modifier == null ? "<#FFF6E0>" + humanizeIdentifier(id) : modifier.displayName();
     }
 
     private String kitName(String id) {
@@ -1396,9 +1397,9 @@ public final class WarzoneGuiManager implements Listener {
         if (selection == null) return "None";
         return switch (selection.sourceType()) {
             case KIT -> kitName(selection.sourceId());
-            case RANDOM -> "<light_purple>Random Selection";
-            case SCHEDULED_MODIFIERS -> "<gold>Scheduled Modifier Mix";
-            case CUSTOM_OVERRIDE -> "<yellow>Custom Override";
+            case RANDOM -> "<#F2B66D>Random Selection";
+            case SCHEDULED_MODIFIERS -> "<#FFCF1F>Scheduled Modifier Mix";
+            case CUSTOM_OVERRIDE -> "<#FFCF1F>Custom Override";
             case NONE -> "<gray>No Modifiers";
         };
     }
@@ -1407,9 +1408,9 @@ public final class WarzoneGuiManager implements Listener {
         if (type == null) return "None";
         return switch (type) {
             case KIT -> kitName(id);
-            case RANDOM -> "<light_purple>Random Selection";
-            case SCHEDULED_MODIFIERS -> "<gold>Scheduled Modifier Mix";
-            case CUSTOM_OVERRIDE -> "<yellow>Custom Override";
+            case RANDOM -> "<#F2B66D>Random Selection";
+            case SCHEDULED_MODIFIERS -> "<#FFCF1F>Scheduled Modifier Mix";
+            case CUSTOM_OVERRIDE -> "<#FFCF1F>Custom Override";
             case NONE -> "<gray>No Modifiers";
         };
     }
@@ -1429,8 +1430,8 @@ public final class WarzoneGuiManager implements Listener {
         if (entry == null) return "None";
         return switch (entry.type()) {
             case KIT -> kitName(entry.kitId());
-            case RANDOM -> "<light_purple>Random Modifiers";
-            case MODIFIERS -> "<gold>Fixed Modifier Mix";
+            case RANDOM -> "<#F2B66D>Random Modifiers";
+            case MODIFIERS -> "<#FFCF1F>Fixed Modifier Mix";
             case NONE -> "<gray>No Modifiers";
         };
     }
@@ -1444,12 +1445,12 @@ public final class WarzoneGuiManager implements Listener {
     private void addEffectiveTiming(List<String> lore) {
         var state = runtime.rotations().state();
         if (state.overrideActive()) {
-            lore.add("<gray>Override: <yellow>Active");
-            lore.add("<gray>Ends: <white>" + expiration());
+            lore.add("<gray>Override: <#FFCF1F>Active");
+            lore.add("<gray>Ends: <#FFF6E0>" + expiration());
             return;
         }
         if (runtime.rotations().scheduleEnabled()) {
-            lore.add("<gray>Changes: <white>" + runtime.messages().formatInstant(
+            lore.add("<gray>Changes: <#FFF6E0>" + runtime.messages().formatInstant(
                     state.automaticSlotEndMillis()));
         } else {
             lore.add("<gray>Changes: <dark_gray>No automatic change scheduled");
