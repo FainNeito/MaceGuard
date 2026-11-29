@@ -22,13 +22,12 @@ rotation:
     cycle:
       - type: KIT
         kit: smp
-      - type: RANDOM
+      - type: KIT
+        kit: cart
       - type: KIT
         kit: mace
-      - type: MODIFIERS
-        modifiers:
-          - cobwebs
-          - no-lunge
+      - type: KIT
+        kit: spear-mace
   selection:
     mode: WEIGHTED_RANDOM_MODIFIERS
     minimum: 1
@@ -241,7 +240,7 @@ modifiers:
 
   ender-pearl-cooldown-5:
     combat-carryover: true
-    enabled: true
+    enabled: false
     weight: 9
     display-name: "<light_purple>5s Pearl Cooldown"
     description: "<gray>Successful Ender Pearls receive a five-second cooldown."
@@ -255,7 +254,7 @@ modifiers:
 
   ender-pearl-cooldown-10:
     combat-carryover: false
-    enabled: true
+    enabled: false
     weight: 6
     display-name: "<light_purple>10s Pearl Cooldown"
     description: "<gray>Successful Ender Pearls receive a ten-second cooldown."
@@ -323,24 +322,42 @@ kits:
   smp:
     enabled: true
     display-name: "<green>SMP"
-    description: "<gray>General-purpose mobility and utility rules."
+    description: "<gray>Sword and shield combat with cobwebs and wind charges."
     icon: GRASS_BLOCK
     modifiers:
       - cobwebs
-      - ender-pearl-cooldown-5
-      - wind-charge-cooldown-5
+      - mace-disabled
+      - spear-disabled
+  cart:
+    enabled: true
+    display-name: "<red>Cart"
+    description: "<gray>Sword and shield combat with TNT minecarts, cobwebs and wind charges."
+    icon: TNT_MINECART
+    modifiers:
+      - cobwebs
+      - carts
+      - mace-disabled
+      - spear-disabled
   mace:
     enabled: true
     display-name: "<gold>Mace"
     description: "<gray>Mace-focused combat with Spear Lunge disabled."
     icon: MACE
     modifiers:
-      - mace-cooldown
+      - cobwebs
       - no-lunge
-  spear:
+  spear-mace:
     enabled: true
+    display-name: "<gold>Spear Mace"
+    description: "<gray>Mace combat with Spear Lunge, cobwebs and wind charges."
+    icon: WOODEN_SPEAR
+    modifiers:
+      - cobwebs
+  # Kept disabled for schema-4/5 migrations that refer to this legacy kit.
+  spear:
+    enabled: false
     display-name: "<gold>Spear"
-    description: "<gray>Spear damage and Lunge cooldowns."
+    description: "<gray>Legacy spear cooldown preset."
     icon: WOODEN_SPEAR
     modifiers:
       - spear-damage-cooldown-10

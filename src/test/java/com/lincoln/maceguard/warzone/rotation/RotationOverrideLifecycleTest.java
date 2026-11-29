@@ -25,7 +25,7 @@ class RotationOverrideLifecycleTest {
         manager.setKit("smp", OverrideDurationMode.UNTIL_CLEARED, true);
         assertEquals(SelectionSourceType.KIT, manager.activeSelection().sourceType());
         assertEquals("smp", manager.activeSelection().sourceId());
-        assertEquals(List.of("cobwebs", "ender-pearl-cooldown-5", "wind-charge-cooldown-5"),
+        assertEquals(List.of("cobwebs", "mace-disabled", "spear-disabled"),
                 manager.active().modifierIds());
     }
 
@@ -80,10 +80,17 @@ class RotationOverrideLifecycleTest {
 
     @Test void randomAutomaticSlotSurvivesRestartWithoutReroll() {
         MutableClock clock = new MutableClock(instant("2026-08-17T12:00:00Z"));
-        RotationManager first = manager(clock, store("random"), 6);
+        var base = control();
+        var schedule = base.schedule();
+        var randomSchedule = new WarzoneControlConfig.Schedule(schedule.enabled(), schedule.timezone(),
+                schedule.anchorDate(), schedule.time(), schedule.cadence(), List.of(WarzoneControlConfig.Entry.random()));
+        var randomControl = new WarzoneControlConfig(base.version(), base.gameplay(), base.kits(), randomSchedule, base.gui());
+        RotationManager first = new RotationManager(randomControl, store("random"), clock,
+                new java.util.Random(6), (previous, current, announce) -> { }, (active, remaining) -> { });
         assertEquals(SelectionSourceType.RANDOM, first.automaticSelection().sourceType());
         List<String> selected = first.automaticSelection().activeSet().modifierIds();
-        RotationManager restored = manager(clock, store("random"), 999);
+        RotationManager restored = new RotationManager(randomControl, store("random"), clock,
+                new java.util.Random(999), (previous, current, announce) -> { }, (active, remaining) -> { });
         assertEquals(selected, restored.automaticSelection().activeSet().modifierIds());
     }
 
