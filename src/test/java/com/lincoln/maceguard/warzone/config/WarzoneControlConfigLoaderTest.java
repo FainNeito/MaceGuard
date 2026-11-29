@@ -39,7 +39,7 @@ class WarzoneControlConfigLoaderTest {
         assertFalse(control.gameplay().modifiers().get("ender-pearl-cooldown-10").enabled());
         for (String id : List.of("smp", "cart", "mace", "spear-mace")) {
             var active = selector.composeExact(control.gameplay(), control.kits().get(id).modifierIds());
-            assertTrue(active.cobwebsAllowed(), id);
+            assertEquals(id.equals("smp") || id.equals("cart"), active.cobwebsAllowed(), id);
             assertFalse(active.restrictions().containsKey(pearl), id);
             assertFalse(active.restrictions().containsKey(wind), id);
             assertEquals(id.equals("cart"), active.cartsAllowed(), id);

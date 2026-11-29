@@ -341,18 +341,16 @@ kits:
   mace:
     enabled: true
     display-name: "<gold>Mace"
-    description: "<gray>Mace-focused combat with Spear Lunge disabled."
+    description: "<gray>Mace combat without Spear Lunge or cobwebs."
     icon: MACE
     modifiers:
-      - cobwebs
       - no-lunge
   spear-mace:
     enabled: true
     display-name: "<gold>Spear Mace"
-    description: "<gray>Mace combat with Spear Lunge, cobwebs and wind charges."
+    description: "<gray>Mace combat with Spear Lunge and no cobwebs."
     icon: WOODEN_SPEAR
-    modifiers:
-      - cobwebs
+    modifiers: []
   # Kept disabled for schema-4/5 migrations that refer to this legacy kit.
   spear:
     enabled: false

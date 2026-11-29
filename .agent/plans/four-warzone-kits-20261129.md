@@ -3,7 +3,7 @@
 ## Specification
 
 - Fresh configurations expose SMP, Cart, Mace and Spear Mace as explicit scheduled kits.
-- All four include the cobweb effect and impose no MaceGuard wind-charge or pearl cooldown.
+- SMP and Cart include the cobweb effect; Mace and Spear Mace do not. All four impose no MaceGuard wind-charge or pearl cooldown.
 - SMP and Cart disable maces and spears for sword-and-shield combat; Cart adds TNT carts. Mace permits spears but disables Lunge; Spear Mace permits both. This is a working interpretation of the discussion, pending user feedback.
 - Keep Minecraft's native ender-pearl cooldown unless the user requests otherwise. Preserve the ability to configure existing custom restrictions; do not silently rewrite installed server configuration.
 - Preserve existing combat carryover and region boundaries; allow server operators to choose the cycle timing.
@@ -25,3 +25,6 @@
 - preview/four-warzone-kits.html is a simulation. Four buttons and detail content were exercised in a Node DOM stub; browser rendering and touch behavior were not verified because the in-app browser was unavailable. No mobile-accessible hosted preview link is available.
 - Source is unmerged. MaceGuard.jar is a local test build; no artifact is approved for production. Repository may be embedded in a monorepo; its current pin and combined build require separate verification after merge.
 
+
+- 2026-11-29: User requested cobwebs disabled in Mace and Spear Mace; existing installations still need a deliberate configuration update.
+- Updated preset verification: Java 21 offline Maven verify passed all 678 tests; native client acceptance remains outstanding.
