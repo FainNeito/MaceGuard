@@ -51,3 +51,6 @@ Local EARS/state helpers are absent. Requirements and these task/evidence record
 - [ ] MG-WZ-15/16: Verify water-to-cobweb placement and restoration and the separation of held-item denial from block use on real TEST. Investigate empty-handed lectern/stall flags independently; do not infer that held-item behavior explains all reports.
 
 - [ ] MG-WZ-17: Verify on TEST whether a water-removed tracked web accounts for the reported source-block denial. Reproduce on a fresh water source as a separate case; preserve journal durability, unchanged blocks and other owners.
+# Water-source cobweb break, 2026-11-29
+
+- Implement and verify MG-WZ-WATER-SOURCE-01; preserve existing cleanup and rollback semantics. BUILD and player acceptance remain separate from local tests.

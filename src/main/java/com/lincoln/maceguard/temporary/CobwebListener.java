@@ -256,14 +256,14 @@ public final class CobwebListener implements Listener {
     }
 
     /**
-     * A successful manual break removes the temporary cobweb by restoring its recorded original
-     * state. Cancelling vanilla's break after that restoration prevents a protected grass/vine/etc.
-     * that the cobweb temporarily replaced from being turned into permanent air.
+     * A successful manual break restores the recorded original, except that a Warzone cobweb
+     * consumes the source water it replaced. Cancel vanilla's break after managed cleanup so a
+     * restored protected block is not turned into permanent air.
      */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         if (event.getBlock().getType() != Material.COBWEB) return;
-        int affected = temporary.clearMatching(entry -> entry.isKind(TemporaryBlock.Kind.COBWEB)
+        int affected = temporary.clearBrokenCobweb(entry -> entry.isKind(TemporaryBlock.Kind.COBWEB)
                 && sameCoordinate(entry, event.getBlock()));
         if (affected > 0) event.setCancelled(true);
     }

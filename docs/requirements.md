@@ -1,5 +1,7 @@
 # Warzone combat and batch modifier requirements
 
+- **MG-WZ-WATER-SOURCE-01:** When a player successfully breaks a tracked Warzone cobweb that replaced a water source, the source shall remain consumed. Failed placement recovery, ordinary expiry, flowing-water restoration, non-Warzone policies and water washing away webs retain their existing behavior.
+
 This SPEAR slice covers the cumulative Warzone changes and the PR authorized on 2026-10-04. `docs/WARZONE.md` remains the broader gameplay reference. This PR task authorizes production inspection only.
 
 ## EARS requirements

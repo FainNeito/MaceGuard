@@ -152,11 +152,11 @@ class CobwebListenerPlacementTest {
         Block cobweb = event(GameMode.SURVIVAL, 11, Material.AIR).getBlockPlaced();
         BlockBreakEvent event = mock(BlockBreakEvent.class);
         when(event.getBlock()).thenReturn(cobweb);
-        when(harness.temporary.clearMatching(any())).thenReturn(1);
+        when(harness.temporary.clearBrokenCobweb(any())).thenReturn(1);
 
         harness.listener.onBreak(event);
 
-        verify(harness.temporary).clearMatching(any());
+        verify(harness.temporary).clearBrokenCobweb(any());
         verify(event).setCancelled(true);
     }
 

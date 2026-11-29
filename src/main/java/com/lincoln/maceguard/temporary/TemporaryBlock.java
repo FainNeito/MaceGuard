@@ -29,6 +29,11 @@ public record TemporaryBlock(String worldUuid, int x, int y, int z, String expec
                 originalBlockData, expiresAt, true, warzoneOwned, kind);
     }
 
+    public TemporaryBlock withOriginalBlockData(String original) {
+        return new TemporaryBlock(worldUuid, x, y, z, expectedBlockData, original,
+                expiresAt, pendingClear, warzoneOwned, kind);
+    }
+
     private static Kind inferKind(String serialized) {
         String material = materialName(serialized);
         return switch (material) {
