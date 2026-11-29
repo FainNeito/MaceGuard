@@ -35,6 +35,7 @@ class WarzoneControlConfigLoaderTest {
         var pearl = RestrictionTarget.parse("ENDER_PEARL").orElseThrow();
         var wind = RestrictionTarget.parse("WIND_CHARGE").orElseThrow();
         var mace = RestrictionTarget.parse("MACE").orElseThrow();
+        assertFalse(control.gameplay().modifiers().get("ender-pearl-disabled").enabled());
         assertFalse(control.gameplay().modifiers().get("ender-pearl-cooldown-5").enabled());
         assertFalse(control.gameplay().modifiers().get("ender-pearl-cooldown-10").enabled());
         for (String id : List.of("smp", "cart", "mace", "spear-mace")) {
