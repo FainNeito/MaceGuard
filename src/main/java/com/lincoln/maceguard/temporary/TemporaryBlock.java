@@ -7,7 +7,8 @@ public record TemporaryBlock(String worldUuid, int x, int y, int z, String expec
                              boolean warzoneOwned, Kind kind) {
     public enum Kind {
         COBWEB,
-        CART_RAIL
+        CART_RAIL,
+        WARZONE_WATER
     }
 
     /** Backward-compatible constructor for existing callers. */
@@ -32,6 +33,12 @@ public record TemporaryBlock(String worldUuid, int x, int y, int z, String expec
     public TemporaryBlock withOriginalBlockData(String original) {
         return new TemporaryBlock(worldUuid, x, y, z, expectedBlockData, original,
                 expiresAt, pendingClear, warzoneOwned, kind);
+    }
+
+    String storageKey() {
+        String coordinate = worldUuid + ":" + x + ":" + y + ":" + z;
+        // Give bucket admissions a separate slot from web placements at the same block.
+        return isKind(Kind.WARZONE_WATER) ? coordinate + ":water" : coordinate;
     }
 
     private static Kind inferKind(String serialized) {

@@ -160,6 +160,39 @@ class TemporaryBlockServiceTest {
     }
 
     @Test
+    void clearingWarzoneWaterDrainsOwnedSourcesAndPreservesOtherBlocks() throws Exception {
+        WorldHarness world = world();
+        String file = "warzone-water.json";
+        TemporaryBlockService service = service(file, Runnable::run, 10);
+        BlockHarness owned = world.block(1, 64, 1, Material.WATER, SOURCE_WATER_DATA);
+        BlockHarness natural = world.block(2, 64, 1, Material.WATER, SOURCE_WATER_DATA);
+        BlockHarness changed = world.block(3, 64, 1, Material.WATER, "minecraft:water[level=4]");
+        BlockHarness unloaded = world.block(16, 64, 1, Material.WATER, SOURCE_WATER_DATA);
+        for (BlockHarness source : List.of(owned, changed, unloaded)) {
+            assertTrue(service.track(new TemporaryBlock(world.uuid.toString(), source.block.getX(),
+                    64, 1, SOURCE_WATER_DATA, AIR_DATA, Long.MAX_VALUE, false, true,
+                    TemporaryBlock.Kind.WARZONE_WATER)));
+        }
+        world.setChunkLoaded(1, 0, false);
+
+        assertEquals(3, service.clearMatching(entry -> entry.isKind(TemporaryBlock.Kind.WARZONE_WATER)));
+
+        assertEquals(Material.AIR, owned.material);
+        org.mockito.Mockito.verify(owned.block).setBlockData(any(BlockData.class), eq(true));
+        assertEquals(SOURCE_WATER_DATA, natural.data);
+        assertEquals("minecraft:water[level=4]", changed.data);
+        assertEquals(SOURCE_WATER_DATA, unloaded.data);
+        assertEquals(1, new TemporaryBlockRepository(directory.resolve(file)).load().values().stream()
+                .filter(TemporaryBlock::pendingClear).count());
+
+        TemporaryBlockService restarted = service(file, Runnable::run, 10);
+        world.setChunkLoaded(1, 0, true);
+        restarted.processAvailable(world.world, 1, 0, 0L);
+        assertEquals(Material.AIR, unloaded.material);
+        assertEquals(0, restarted.count());
+    }
+
+    @Test
     void breakingWarzoneWebConsumesDisplacedSourceWater() {
         WorldHarness world = world();
         TemporaryBlockService service = service("broken-source.json", Runnable::run, 10);
@@ -467,11 +500,19 @@ class TemporaryBlockServiceTest {
 
     private BlockData blockData(String serialized) {
         Material material = Material.valueOf(TemporaryBlockService.materialName(serialized));
-        BlockData data = mock(BlockData.class);
+        BlockData data = material == Material.WATER ? waterData(serialized) : mock(BlockData.class);
         when(data.getMaterial()).thenReturn(material);
         when(data.getAsString(true)).thenReturn(serialized);
         when(data.matches(any(BlockData.class))).thenAnswer(invocation ->
                 invocation.<BlockData>getArgument(0).getMaterial() == material);
+        return data;
+    }
+
+    private BlockData waterData(String serialized) {
+        var data = mock(org.bukkit.block.data.Levelled.class);
+        if (serialized.contains("[level="))
+            when(data.getLevel()).thenReturn(Integer.parseInt(
+                    serialized.substring(serialized.indexOf('=') + 1, serialized.indexOf(']'))));
         return data;
     }
 
@@ -523,7 +564,7 @@ class TemporaryBlockServiceTest {
                 this.material = replacement.getMaterial();
                 this.data = replacement.getAsString(true);
                 return null;
-            }).when(block).setBlockData(any(BlockData.class), eq(false));
+            }).when(block).setBlockData(any(BlockData.class), org.mockito.ArgumentMatchers.anyBoolean());
         }
 
         private void set(Material material, String data) {

@@ -134,11 +134,15 @@ public final class TemporaryBlockService implements Listener {
     }
 
     public boolean track(Block block, String originalData, long expiresAt, boolean warzoneOwned) {
-        if (!acceptingNewTemporaryBlocks() || tracked.size() >= maxTracked) return false;
         TemporaryBlock entry = new TemporaryBlock(block.getWorld().getUID().toString(), block.getX(),
                 block.getY(), block.getZ(), block.getBlockData().getAsString(true), originalData,
                 expiresAt, false, warzoneOwned);
-        String key = key(entry);
+        return track(entry);
+    }
+
+    boolean track(TemporaryBlock entry) {
+        if (!acceptingNewTemporaryBlocks() || tracked.size() >= maxTracked) return false;
+        String key = entry.storageKey();
         if (tracked.containsKey(key)) return false;
         tracked.put(key, entry);
         CompletableFuture<Void> persisted = persist();
@@ -319,6 +323,11 @@ public final class TemporaryBlockService implements Listener {
         return affected;
     }
 
+    static boolean isWaterSource(BlockData data) {
+        return data instanceof org.bukkit.block.data.Levelled levelled
+                && levelled.getMaterial() == Material.WATER && levelled.getLevel() == 0;
+    }
+
     private static boolean isSourceWater(String data) {
         return "minecraft:water[level=0]".equals(data) || "minecraft:water".equals(data);
     }
@@ -481,7 +490,8 @@ public final class TemporaryBlockService implements Listener {
             return RestoreOutcome.terminal(TerminalReason.CURRENT_BLOCK_DIFFERENT,
                     observedCurrent);
         try {
-            block.setBlockData(blockDataFactory.apply(entry.originalBlockData()), false);
+            block.setBlockData(blockDataFactory.apply(entry.originalBlockData()),
+                    entry.isKind(TemporaryBlock.Kind.WARZONE_WATER));
             return RestoreOutcome.terminal(restoredReason, observedCurrent);
         } catch (RuntimeException ex) {
             recordTrace(entry, "RESTORE_RETRY", observedCurrent);
@@ -492,6 +502,8 @@ public final class TemporaryBlockService implements Listener {
     }
 
     private boolean matchesManagedBlock(Block block, TemporaryBlock entry) {
+        if (entry.isKind(TemporaryBlock.Kind.WARZONE_WATER))
+            return isWaterSource(block.getBlockData());
         return matchesRecordedData(block, entry.expectedBlockData(), true);
     }
 
@@ -899,7 +911,7 @@ private String recoveryEntryNoun(int pending) {
     // This LinkedHashMap is a main-thread-confined ordered copy, not shared concurrent state.
     @SuppressWarnings("PMD.UseConcurrentHashMap")
     private void removeFromEmergencyRecovery(TemporaryBlock entry) {
-        String entryKey = key(entry);
+        String entryKey = entry.storageKey();
         if (!emergencyRecovery.containsKey(entryKey)) return;
         Map<String, TemporaryBlock> remaining = new LinkedHashMap<>(emergencyRecovery);
         remaining.remove(entryKey);
@@ -931,10 +943,6 @@ private String recoveryEntryNoun(int pending) {
         emergencyJournalFailureLogged = true;
         plugin.getLogger().severe(prefix + ": " + ex.getMessage()
                 + ". Physical rollback will continue while the runtime is available.");
-    }
-
-    private String key(TemporaryBlock entry) {
-        return entry.worldUuid() + ":" + entry.x() + ":" + entry.y() + ":" + entry.z();
     }
 
     public record Diagnostics(int tracked, long expired, long pendingClear,

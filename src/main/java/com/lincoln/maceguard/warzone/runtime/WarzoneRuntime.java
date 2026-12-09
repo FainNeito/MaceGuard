@@ -201,6 +201,7 @@ public final class WarzoneRuntime {
         pendingCobwebRecoveryActivated = true;
         combatIntegration.setBarActive(true);
         combatBar.reconcile(plugin.getServer().getOnlinePlayers());
+        if (!config.enabled() || !rotations.active().cobwebsAllowed()) clearTrackedWater();
         clearCobwebsAfterOfflineTransition();
         if (pendingWarzoneCobwebClear && region.fullyResolved()) clearTrackedCobwebs();
     }
@@ -317,6 +318,7 @@ public final class WarzoneRuntime {
         Set<RestrictionTarget> changedTargets = changedRestrictionTargets(previous, current);
         visualCooldowns.clearOwned(changedTargets);
         cooldowns.clearTargets(changedTargets);
+        if (previous.cobwebsAllowed() && !current.cobwebsAllowed()) clearTrackedWater();
         if (shouldClearCobwebs(previous, current, config.cobwebs())) clearTrackedCobwebs();
         if (!announce || !gameplayScopeActive()) return;
 
@@ -421,6 +423,11 @@ public final class WarzoneRuntime {
     }
     public WarzoneGuiManager guis() { return guis; }
     public boolean schedulerActive() { return clockTask != null && !clockTask.isCancelled(); }
+
+    private void clearTrackedWater() {
+        temporaryBlocks.clearMatching(entry -> entry.warzoneOwned()
+                && entry.isKind(TemporaryBlock.Kind.WARZONE_WATER));
+    }
 
     public int clearTrackedCobwebs() {
         if (!pendingWarzoneCobwebClear || !Files.exists(pendingCobwebClearMarker))

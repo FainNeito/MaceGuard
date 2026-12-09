@@ -229,7 +229,13 @@ public final class CobwebListener implements Listener {
             return;
         }
 
-        String original = event.getBlockReplacedState().getBlockData().getAsString(true);
+        Block placed = event.getBlockPlaced();
+        boolean warzoneOwned = warzoneApplies && !policy.referenced();
+        boolean replacesTrackedWater = warzoneOwned
+                && TemporaryBlockService.isWaterSource(event.getBlockReplacedState().getBlockData())
+                && temporary.countMatching(entry -> isWarzoneWaterAt(entry, placed)) > 0;
+        String original = replacesTrackedWater ? "minecraft:air"
+                : event.getBlockReplacedState().getBlockData().getAsString(true);
         long expiresAt;
         try {
             expiresAt = Math.addExact(System.currentTimeMillis(),
@@ -241,7 +247,6 @@ public final class CobwebListener implements Listener {
             warzone.sendBlockPlaceDenied(event.getPlayer(), Material.COBWEB);
             return;
         }
-        boolean warzoneOwned = warzoneApplies && !policy.referenced();
         boolean tracked = admissions == null
                 ? temporary.track(event.getBlockPlaced(), original, expiresAt, warzoneOwned)
                 : admissions.track(temporary, event.getBlockPlaced(), original, expiresAt,
@@ -251,6 +256,7 @@ public final class CobwebListener implements Listener {
             warzone.sendBlockPlaceDenied(event.getPlayer(), Material.COBWEB);
             return;
         }
+        if (replacesTrackedWater) temporary.discardMatching(entry -> isWarzoneWaterAt(entry, placed));
         if (decision != null && !temporaryBypass)
             warzone.successfulCobweb(event.getPlayer(), decision.restriction());
     }
@@ -266,6 +272,40 @@ public final class CobwebListener implements Listener {
         int affected = temporary.clearBrokenCobweb(entry -> entry.isKind(TemporaryBlock.Kind.COBWEB)
                 && sameCoordinate(entry, event.getBlock()));
         if (affected > 0) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWaterSourcePlace(PlayerBucketEmptyEvent event) {
+        if (!waterEscapeAllowed(event)) return;
+        Block target = bucketTarget(event);
+        var original = target.getBlockData();
+        if (TemporaryBlockService.isWaterSource(original)) return;
+        // Flowing water and displaced webs should not be recreated by round cleanup.
+        String restore = switch (original.getMaterial()) {
+            case WATER, COBWEB -> "minecraft:air";
+            default -> original.getAsString(true);
+        };
+        temporary.discardMatching(entry -> isWarzoneWaterAt(entry, target));
+        TemporaryBlock source = new TemporaryBlock(target.getWorld().getUID().toString(),
+                target.getX(), target.getY(), target.getZ(), "minecraft:water[level=0]", restore,
+                Long.MAX_VALUE, false, true, TemporaryBlock.Kind.WARZONE_WATER);
+        boolean tracked = admissions == null ? temporary.track(source)
+                : admissions.track(temporary, source);
+        if (!tracked) {
+            event.setCancelled(true);
+            warzone.sendBucketEmptyDenied(event.getPlayer(), Material.WATER);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onWaterSourcePickup(PlayerBucketFillEvent event) {
+        if (event.isCancelled() || event.getBlock().getType() != Material.WATER) return;
+        temporary.discardMatching(entry -> isWarzoneWaterAt(entry, event.getBlock()));
+    }
+
+    private static boolean isWarzoneWaterAt(TemporaryBlock entry, Block target) {
+        return entry.warzoneOwned() && entry.isKind(TemporaryBlock.Kind.WARZONE_WATER)
+                && sameCoordinate(entry, target);
     }
 
     private boolean waterEscapeAllowed(PlayerBucketEmptyEvent event) {
