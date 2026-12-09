@@ -54,3 +54,9 @@ Local EARS/state helpers are absent. Requirements and these task/evidence record
 # Water-source cobweb break, 2026-11-29
 
 - Implement and verify MG-WZ-WATER-SOURCE-01; preserve existing cleanup and rollback semantics. BUILD and player acceptance remain separate from local tests.
+
+## Warzone water removal on modifier change
+
+- [x] Implement MG-WZ-WATER-CLEAR with durable ownership of bucket-placed sources and cleanup on the enabled-to-disabled transition.
+- [x] Verify Java 21 tests for accepted placement, failed admission, natural sources, and cleanup after chunk unload and restart.
+- [ ] Verify actual flow recession and modifier transitions on Paper with the supported WorldGuard build.

@@ -60,13 +60,21 @@ public final class TemporaryBlockAdmissionJournal {
 
     public boolean track(TemporaryBlockService service, Block block, String originalData,
                          long expiresAt, boolean warzoneOwned) {
-        reconcile(service);
         TemporaryBlock entry = new TemporaryBlock(block.getWorld().getUID().toString(),
                 block.getX(), block.getY(), block.getZ(), block.getBlockData().getAsString(true),
                 originalData, expiresAt, false, warzoneOwned);
+        return track(service, entry, () -> service.track(block, originalData, expiresAt, warzoneOwned));
+    }
+
+    boolean track(TemporaryBlockService service, TemporaryBlock entry) {
+        return track(service, entry, () -> service.track(entry));
+    }
+
+    private boolean track(TemporaryBlockService service, TemporaryBlock entry,
+                          java.util.function.BooleanSupplier addToService) {
+        reconcile(service);
         if (!admit(entry)) return false;
-        boolean tracked = service.track(block, originalData, expiresAt, warzoneOwned);
-        if (!tracked) {
+        if (!addToService.getAsBoolean()) {
             clearWithRetry(entry);
             return false;
         }
@@ -123,7 +131,7 @@ public final class TemporaryBlockAdmissionJournal {
 
     private boolean admit(TemporaryBlock entry) {
         synchronized (lock) {
-            String key = key(entry);
+            String key = entry.storageKey();
             if (pending.containsKey(key)) return false;
             if (pending.size() >= capacity) {
                 if (!capacityWarningLogged) {
@@ -148,13 +156,13 @@ public final class TemporaryBlockAdmissionJournal {
 
     private void markPrimaryCommitted(TemporaryBlock entry) {
         synchronized (lock) {
-            if (entry.equals(pending.get(key(entry)))) primaryCommitted.put(key(entry), entry);
+            if (entry.equals(pending.get(entry.storageKey()))) primaryCommitted.put(entry.storageKey(), entry);
         }
     }
 
     private void clearWithRetry(TemporaryBlock entry) {
         synchronized (lock) {
-            String key = key(entry);
+            String key = entry.storageKey();
             if (!entry.equals(pending.get(key))) return;
             Map<String, TemporaryBlock> next = new LinkedHashMap<>(pending);
             next.remove(key);
@@ -186,7 +194,4 @@ public final class TemporaryBlockAdmissionJournal {
         return false;
     }
 
-    private static String key(TemporaryBlock entry) {
-        return entry.worldUuid() + ":" + entry.x() + ":" + entry.y() + ":" + entry.z();
-    }
 }

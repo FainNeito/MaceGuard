@@ -132,3 +132,9 @@ User reports source-block placement denial and supplied the generic MaceGuard bl
 - MG-WZ-WATER-SOURCE-01: manual clearing of a tracked Warzone cobweb over a source restores air; ordinary expiry, flowing water, non-Warzone restoration, and failed-placement recovery retain their existing paths.
 - JDK 21 Maven offline clean verify: 684 tests passed, no failures or errors. Focused temporary block and listener tests: 37 passed. EARS/state helpers were not present in this checkout.
 - BUILD client verification, hosted checks, review and merge remain pending. The change is not deployed.
+
+## Warzone water removal on modifier change
+
+- Java 21 Maven verify passed 687 tests with no failures, errors, or skips. New tests cover bucket admission, existing sources and outside-Warzone scope, full-physics removal, preservation of a changed water level, and pending cleanup after chunk unload and restart.
+- Local EARS and SPEAR state helpers were unavailable. This checkpoint is recorded in requirements, implementation, and tasks.
+- Actual Paper flow and WorldGuard event ordering still require server acceptance. The cleanup applies to bucket sources recorded after this change.

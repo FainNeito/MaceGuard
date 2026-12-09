@@ -372,6 +372,52 @@ class CobwebListenerPlacementTest {
         when(block.getRelative(BlockFace.UP)).thenReturn(head);
     }
 
+    @Test
+    void acceptedWarzoneBucketTracksAffectedSourceAndRejectsFailedAdmission() {
+        Harness harness = harness(true, true);
+        PlayerBucketEmptyEvent event = waterPlacement(Material.AIR);
+        Block target = event.getBlock();
+        TemporaryBlock expected = new TemporaryBlock(target.getWorld().getUID().toString(),
+                target.getX(), target.getY(), target.getZ(), "minecraft:water[level=0]",
+                "minecraft:air", Long.MAX_VALUE, false, true, TemporaryBlock.Kind.WARZONE_WATER);
+        when(harness.temporary.track(expected)).thenReturn(true, false);
+
+        harness.listener.onWaterSourcePlace(event);
+        verify(harness.temporary).track(expected);
+        verify(event, never()).setCancelled(true);
+
+        harness.listener.onWaterSourcePlace(event);
+        verify(event).setCancelled(true);
+    }
+
+    @Test
+    void bucketDoesNotClaimExistingNaturalWaterOrTrackOutsideWarzone() {
+        Harness inside = harness(true, true);
+        PlayerBucketEmptyEvent natural = waterPlacement(Material.WATER);
+        var source = mock(org.bukkit.block.data.Levelled.class);
+        when(source.getMaterial()).thenReturn(Material.WATER);
+        when(natural.getBlock().getBlockData()).thenReturn(source);
+        inside.listener.onWaterSourcePlace(natural);
+        verify(inside.temporary, never()).track(any(TemporaryBlock.class));
+
+        Harness outside = harness(true, false);
+        outside.listener.onWaterSourcePlace(waterPlacement(Material.AIR));
+        verify(outside.temporary, never()).track(any(TemporaryBlock.class));
+    }
+
+    private PlayerBucketEmptyEvent waterPlacement(Material material) {
+        BlockPlaceEvent placement = event(GameMode.SURVIVAL, 12, material);
+        Block target = placement.getBlockPlaced();
+        Location location = target.getLocation();
+        when(placement.getPlayer().getLocation()).thenReturn(location);
+        when(target.getType()).thenReturn(material);
+        BlockData original = placement.getBlockReplacedState().getBlockData();
+        when(target.getBlockData()).thenReturn(original);
+        Block clicked = mock(Block.class);
+        when(clicked.getRelative(BlockFace.UP)).thenReturn(target);
+        return bucket(placement.getPlayer(), clicked, BlockFace.UP);
+    }
+
     private PlayerBucketEmptyEvent bucket(Player player, Block clicked, BlockFace face) {
         PlayerBucketEmptyEvent bucket = mock(PlayerBucketEmptyEvent.class);
         when(bucket.getBucket()).thenReturn(Material.WATER_BUCKET);
