@@ -72,6 +72,8 @@ combat:
 
 cobwebs:
   clear-after: 60s
+  # Omit water-clear-after to use clear-after for player-placed water.
+  # water-clear-after: 15s
   clear-on-meta-change: true
   clear-on-disable: true
 

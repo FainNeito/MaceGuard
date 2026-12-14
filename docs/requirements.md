@@ -40,3 +40,5 @@ Vanilla clients accept only preset boss-bar fill colors; `#EE4B00` is the title 
 - **MG-WZ-17:** WHEN an uncancelled water flow actually replaces a tracked Warzone cobweb, THE SYSTEM SHALL retire that exact stale tracking record without restoring over the changed block, allowing a later placement at that coordinate. Cancelled flows, webs still present, non-Warzone records, replacement records, and recovery failures shall remain protected.
 
 - **MG-WZ-MACE-SPEARS:** While the bundled Mace kit is active, the existing whole-spear denial shall block spear damage at any reach and suppress Spear Lunge. The bundled Spear Mace kit retains spear use. Existing stock Lunge-only Mace kits shall pick up the whole-spear rule when that modifier is enabled and available.
+
+- **MG-WZ-WATER-LIFETIME:** When a player creates a tracked water source through COBWEBS, MaceGuard shall expire it independently of the rotation. The lifetime defaults to `cobwebs.clear-after` and can be overridden by `cobwebs.water-clear-after`. Map water remains outside this cleanup.
