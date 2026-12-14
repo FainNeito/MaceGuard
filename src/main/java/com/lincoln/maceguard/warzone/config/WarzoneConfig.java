@@ -98,7 +98,12 @@ public record WarzoneConfig(
 
     public record Stasis(Duration minimumAge) { }
 
-    public record Cobwebs(Duration clearAfter, boolean clearOnMetaChange, boolean clearOnDisable) { }
+    public record Cobwebs(Duration clearAfter, boolean clearOnMetaChange, boolean clearOnDisable,
+                          Duration waterClearAfter) {
+        public Cobwebs(Duration clearAfter, boolean clearOnMetaChange, boolean clearOnDisable) {
+            this(clearAfter, clearOnMetaChange, clearOnDisable, clearAfter);
+        }
+    }
 
     public record TargetPolicy(boolean canDisable, boolean canCooldown, Duration maximumCooldown) { }
 

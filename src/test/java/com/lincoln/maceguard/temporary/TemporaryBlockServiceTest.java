@@ -160,6 +160,30 @@ class TemporaryBlockServiceTest {
     }
 
     @Test
+    void warzoneWaterSourcesExpireIndependently() {
+        WorldHarness world = world();
+        TemporaryBlockService service = service("water-expiry.json", Runnable::run, 10);
+        BlockHarness early = world.block(1, 64, 1, Material.WATER, SOURCE_WATER_DATA);
+        BlockHarness later = world.block(3, 64, 1, Material.WATER, SOURCE_WATER_DATA);
+        BlockHarness natural = world.block(8, 64, 1, Material.WATER, SOURCE_WATER_DATA);
+        assertTrue(service.track(new TemporaryBlock(world.uuid.toString(), 1, 64, 1,
+                SOURCE_WATER_DATA, AIR_DATA, 100L, false, true, TemporaryBlock.Kind.WARZONE_WATER)));
+        assertTrue(service.track(new TemporaryBlock(world.uuid.toString(), 3, 64, 1,
+                SOURCE_WATER_DATA, AIR_DATA, 200L, false, true, TemporaryBlock.Kind.WARZONE_WATER)));
+
+        service.expireNow(99L);
+        assertEquals(Material.WATER, early.material);
+        service.expireNow(100L);
+        assertEquals(Material.AIR, early.material);
+        assertEquals(Material.WATER, later.material);
+        service.expireNow(200L);
+        assertEquals(Material.AIR, later.material);
+        assertEquals(Material.WATER, natural.material);
+        org.mockito.Mockito.verify(early.block).setBlockData(any(BlockData.class), eq(true));
+        assertEquals(0, service.count());
+    }
+
+    @Test
     void clearingWarzoneWaterDrainsOwnedSourcesAndPreservesOtherBlocks() throws Exception {
         WorldHarness world = world();
         String file = "warzone-water.json";

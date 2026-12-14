@@ -27,6 +27,26 @@ class WarzoneControlConfigLoaderTest {
                 .stream().map(WarzoneControlConfig.Entry::kitId).toList());
     }
 
+    @Test void waterLifetimeInheritsCobwebsUnlessOverridden() throws IOException {
+        YamlConfiguration yaml = defaultYaml();
+        yaml.set("cobwebs.clear-after", "37s");
+        var inherited = load(yaml.saveToString());
+        assertTrue(inherited.valid(), inherited.errors().toString());
+        assertEquals(java.time.Duration.ofSeconds(37),
+                inherited.value().gameplay().cobwebs().waterClearAfter());
+
+        yaml.set("cobwebs.water-clear-after", "15s");
+        var overridden = load(yaml.saveToString());
+        assertTrue(overridden.valid(), overridden.errors().toString());
+        assertEquals(java.time.Duration.ofSeconds(15),
+                overridden.value().gameplay().cobwebs().waterClearAfter());
+
+        yaml.set("cobwebs.water-clear-after", "0s");
+        var invalid = load(yaml.saveToString());
+        assertFalse(invalid.valid());
+        assertTrue(invalid.errors().stream().anyMatch(e -> e.contains("cobwebs.water-clear-after")));
+    }
+
     @Test void fourScheduledKitsComposeTheRequestedCombatRules() {
         var result = loadDefault();
         assertTrue(result.valid(), result.errors().toString());

@@ -285,10 +285,13 @@ public final class CobwebListener implements Listener {
             case WATER, COBWEB -> "minecraft:air";
             default -> original.getAsString(true);
         };
+        long now = System.currentTimeMillis();
+        long lifetime = warzone.runtime().config().cobwebs().waterClearAfter().toMillis();
+        long expiresAt = now + Math.min(lifetime, Long.MAX_VALUE - now);
         temporary.discardMatching(entry -> isWarzoneWaterAt(entry, target));
         TemporaryBlock source = new TemporaryBlock(target.getWorld().getUID().toString(),
                 target.getX(), target.getY(), target.getZ(), "minecraft:water[level=0]", restore,
-                Long.MAX_VALUE, false, true, TemporaryBlock.Kind.WARZONE_WATER);
+                expiresAt, false, true, TemporaryBlock.Kind.WARZONE_WATER);
         boolean tracked = admissions == null ? temporary.track(source)
                 : admissions.track(temporary, source);
         if (!tracked) {

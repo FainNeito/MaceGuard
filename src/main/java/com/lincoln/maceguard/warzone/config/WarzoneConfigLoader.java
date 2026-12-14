@@ -125,15 +125,21 @@ public final class WarzoneConfigLoader {
                 new WarzoneConfig.Stasis(stasisMinimumAge), tag);
 
         Map<String, Object> cobwebRaw = map(root.getOrDefault("cobwebs", Map.of()), "cobwebs", errors);
-        keys(cobwebRaw, "cobwebs", Set.of("clear-after", "clear-on-meta-change", "clear-on-disable"), errors);
+        keys(cobwebRaw, "cobwebs", Set.of("clear-after", "water-clear-after",
+                "clear-on-meta-change", "clear-on-disable"), errors);
         Duration clearAfter = duration(cobwebRaw.getOrDefault("clear-after", "60s"),
                 "cobwebs.clear-after", errors);
         if (clearAfter.isZero() || clearAfter.isNegative()) errors.add("cobwebs.clear-after must be positive.");
+        Duration waterClearAfter = cobwebRaw.containsKey("water-clear-after")
+                ? duration(cobwebRaw.get("water-clear-after"), "cobwebs.water-clear-after", errors)
+                : clearAfter;
+        if (cobwebRaw.containsKey("water-clear-after") && waterClearAfter.toMillis() <= 0)
+            errors.add("cobwebs.water-clear-after must be positive.");
         WarzoneConfig.Cobwebs cobwebs = new WarzoneConfig.Cobwebs(clearAfter,
                 bool(cobwebRaw.getOrDefault("clear-on-meta-change", Boolean.TRUE),
                         "cobwebs.clear-on-meta-change", errors, true),
                 bool(cobwebRaw.getOrDefault("clear-on-disable", Boolean.TRUE),
-                        "cobwebs.clear-on-disable", errors, true));
+                        "cobwebs.clear-on-disable", errors, true), waterClearAfter);
 
         Map<RestrictionTarget, WarzoneConfig.TargetPolicy> policies =
                 parsePolicies(map(root.get("restriction-targets"), "restriction-targets", errors), errors, warnings);

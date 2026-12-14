@@ -3,6 +3,7 @@ package com.lincoln.maceguard.temporary;
 import com.lincoln.maceguard.config.MaceGuardConfig;
 import com.lincoln.maceguard.core.model.EndIslandSettings;
 import com.lincoln.maceguard.policy.BlockPolicyResolver;
+import com.lincoln.maceguard.warzone.config.WarzoneConfig;
 import com.lincoln.maceguard.warzone.runtime.WarzoneModule;
 import com.lincoln.maceguard.warzone.runtime.WarzoneRuntime;
 import com.lincoln.maceguard.worldguard.WorldGuardQueryService;
@@ -26,6 +27,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -376,14 +378,25 @@ class CobwebListenerPlacementTest {
     void acceptedWarzoneBucketTracksAffectedSourceAndRejectsFailedAdmission() {
         Harness harness = harness(true, true);
         PlayerBucketEmptyEvent event = waterPlacement(Material.AIR);
-        Block target = event.getBlock();
-        TemporaryBlock expected = new TemporaryBlock(target.getWorld().getUID().toString(),
-                target.getX(), target.getY(), target.getZ(), "minecraft:water[level=0]",
-                "minecraft:air", Long.MAX_VALUE, false, true, TemporaryBlock.Kind.WARZONE_WATER);
-        when(harness.temporary.track(expected)).thenReturn(true, false);
+        WarzoneConfig config = mock(WarzoneConfig.class);
+        when(harness.warzone.runtime().config()).thenReturn(config);
+        Duration lifetime = Duration.ofSeconds(15);
+        when(config.cobwebs()).thenReturn(new WarzoneConfig.Cobwebs(
+                Duration.ofSeconds(60), true, true, lifetime));
+        when(harness.temporary.track(any(TemporaryBlock.class))).thenReturn(true, false);
 
+        long earliestExpiry = System.currentTimeMillis() + lifetime.toMillis();
         harness.listener.onWaterSourcePlace(event);
-        verify(harness.temporary).track(expected);
+        long latestExpiry = System.currentTimeMillis() + lifetime.toMillis();
+        var admission = org.mockito.ArgumentCaptor.forClass(TemporaryBlock.class);
+        verify(harness.temporary).track(admission.capture());
+        TemporaryBlock source = admission.getValue();
+        Block target = event.getBlock();
+        assertEquals(new TemporaryBlock(target.getWorld().getUID().toString(),
+                target.getX(), target.getY(), target.getZ(), "minecraft:water[level=0]",
+                "minecraft:air", source.expiresAt(), false, true, TemporaryBlock.Kind.WARZONE_WATER),
+                source);
+        assertTrue(source.expiresAt() >= earliestExpiry && source.expiresAt() <= latestExpiry);
         verify(event, never()).setCancelled(true);
 
         harness.listener.onWaterSourcePlace(event);

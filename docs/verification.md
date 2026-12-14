@@ -143,3 +143,7 @@ User reports source-block placement denial and supplied the generic MaceGuard bl
 
 - The old Mace preset contained only `no-lunge`, which leaves regular spear attacks available. The updated preset uses the existing whole-spear rule for hit, launch and Lunge restrictions. A targeted startup migration updates the old stock modifier list and description while preserving custom kit lists and backing up the previous config.
 - The preset and migration regressions cover the bundled Mace and Spear Mace rules, repeat startup, and operator customizations. Confirm reach and Lunge in game after deployment. The project has no local EARS/state helper.
+
+## Warzone water lifetime
+
+The previous bucket admission stored an unlimited lifetime, so active-round expiry could never select the source. The new admission sets a durable deadline and reuses existing restoration and rotation cleanup. Coverage includes configuration inheritance and override, admission deadlines, staggered expiry, and preservation of untracked water. The isolated gameplay case checks that water drains while COBWEBS remains active.
