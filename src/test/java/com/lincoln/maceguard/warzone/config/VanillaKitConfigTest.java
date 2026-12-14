@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +33,14 @@ class VanillaKitConfigTest {
         assertTrue(result.valid(), result.errors().toString());
         assertNotNull(result.value().kits().get("smp"));
         assertTrue(result.value().kits().get("smp").modifierIds().isEmpty());
+    }
+
+    @Test void maceKitUsesFullSpearDenialAndSpearMaceKeepsVanillaSpears() throws Exception {
+        ValidationResult<WarzoneControlConfig> result = load(defaultYaml());
+        assertTrue(result.valid(), result.errors().toString());
+        WarzoneControlConfig config = result.value();
+        assertEquals(java.util.List.of("spear-disabled"), config.kits().get("mace").modifierIds());
+        assertTrue(config.kits().get("spear-mace").modifierIds().isEmpty());
     }
 
     private YamlConfiguration defaultYaml() {

@@ -79,16 +79,7 @@ public final class WarzoneMigrationService {
         int version = old.getInt("config-version", -1);
         YamlConfiguration defaults = bundledDefaults();
         if (version == WarzoneControlConfig.VERSION) {
-            if (!mergeMissingPath(defaults, old, CART_MODIFIER_PATH)) {
-                report.add("Existing warzone.yml already uses schema " + version
-                        + " and contains the TNT Cart modifier defaults; no rewrite.");
-                return;
-            }
-            Path backup = timestampedBackup(config, "warzone-v" + version + "-before-cart-defaults");
-            saveValidatedAtomically(old, config);
-            report.add("Backed up schema-" + version + " warzone.yml to " + backup.getFileName() + ".");
-            report.add("Added only missing " + CART_MODIFIER_PATH
-                    + " fields. Existing config values, schedules, kits, modifiers, weights, and flags were not overwritten.");
+            refreshCurrentConfig(old, defaults, config, report);
             return;
         }
 
@@ -96,7 +87,7 @@ public final class WarzoneMigrationService {
         if (version == SCHEMA_SIX) {
             saveValidatedAtomically(migrateSchema6(old, defaults), config);
             report.add("Backed up schema-6 warzone.yml to " + backup.getFileName() + ".");
-            report.add("Migrated schema 6 to schema 7 while preserving kits, modifiers, weights, "
+            report.add("Migrated schema 6 to schema 7, preserving custom kits, modifiers, weights, "
                     + "schedules, messages, restriction targets, and GUI settings. Combat carryover "
                     + "defaults to false for existing modifiers and stasis defaults to 60 seconds.");
             return;
@@ -128,6 +119,35 @@ public final class WarzoneMigrationService {
                 + " configuration, disabled by default.");
     }
 
+    private void refreshCurrentConfig(YamlConfiguration config, YamlConfiguration defaults,
+                                             Path file, List<String> report) throws IOException {
+        boolean cartDefaultsAdded = mergeMissingPath(defaults, config, CART_MODIFIER_PATH);
+        boolean maceKitUpdated = updateLegacyMaceKit(config, defaults);
+        if (!cartDefaultsAdded && !maceKitUpdated) return;
+
+        Path backup = timestampedBackup(file,
+                "warzone-v" + WarzoneControlConfig.VERSION + "-before-kit-defaults");
+        saveValidatedAtomically(config, file);
+        report.add("Backed up warzone.yml to " + backup.getFileName() + ".");
+        if (cartDefaultsAdded) report.add("Added missing " + CART_MODIFIER_PATH + " defaults.");
+        if (maceKitUpdated) report.add("Updated the legacy Mace kit to disable spears.");
+    }
+
+    static boolean updateLegacyMaceKit(YamlConfiguration config, YamlConfiguration defaults) {
+        String modifiers = "kits.mace.modifiers";
+        String spearRule = "modifiers.spear-disabled";
+        if (!config.getStringList(modifiers).equals(List.of("no-lunge"))
+                || !config.getBoolean(spearRule + ".enabled", true)
+                || !"DISABLED".equalsIgnoreCase(
+                        config.getString(spearRule + ".restrictions.SPEAR.mode"))) return false;
+
+        config.set(modifiers, defaults.getStringList(modifiers));
+        String description = "kits.mace.description";
+        if ("<gray>Mace combat without Spear Lunge or cobwebs.".equals(config.getString(description)))
+            config.set(description, defaults.getString(description));
+        return true;
+    }
+
     static YamlConfiguration migrateSchema6(YamlConfiguration old, YamlConfiguration defaults) {
         YamlConfiguration migrated = cloneYaml(defaults);
         migrated.set("config-version", WarzoneControlConfig.VERSION);
@@ -143,6 +163,7 @@ public final class WarzoneMigrationService {
         defaultMissingLegacyCarryover(old, migrated);
         mergeSections(old, migrated, "conflict-groups");
         if (old.contains("combat")) overlaySection(old, migrated, "combat");
+        updateLegacyMaceKit(migrated, defaults);
         return migrated;
     }
 

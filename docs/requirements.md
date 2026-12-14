@@ -38,3 +38,5 @@ Vanilla clients accept only preset boss-bar fill colors; `#EE4B00` is the title 
 - **MG-WZ-16:** Denying a restricted held item must not itself cancel an otherwise independently permitted block interaction; other plugins and WorldGuard retain their own decisions.
 
 - **MG-WZ-17:** WHEN an uncancelled water flow actually replaces a tracked Warzone cobweb, THE SYSTEM SHALL retire that exact stale tracking record without restoring over the changed block, allowing a later placement at that coordinate. Cancelled flows, webs still present, non-Warzone records, replacement records, and recovery failures shall remain protected.
+
+- **MG-WZ-MACE-SPEARS:** While the bundled Mace kit is active, the existing whole-spear denial shall block spear damage at any reach and suppress Spear Lunge. The bundled Spear Mace kit retains spear use. Existing stock Lunge-only Mace kits shall pick up the whole-spear rule when that modifier is enabled and available.
