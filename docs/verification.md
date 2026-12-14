@@ -138,3 +138,8 @@ User reports source-block placement denial and supplied the generic MaceGuard bl
 - Java 21 Maven verify passed 687 tests with no failures, errors, or skips. New tests cover bucket admission, existing sources and outside-Warzone scope, full-physics removal, preservation of a changed water level, and pending cleanup after chunk unload and restart.
 - Local EARS and SPEAR state helpers were unavailable. This checkpoint is recorded in requirements, implementation, and tasks.
 - Actual Paper flow and WorldGuard event ordering still require server acceptance. The cleanup applies to bucket sources recorded after this change.
+
+## Mace kit spear restrictions
+
+- The old Mace preset contained only `no-lunge`, which leaves regular spear attacks available. The updated preset uses the existing whole-spear rule for hit, launch and Lunge restrictions. A targeted startup migration updates the old stock modifier list and description while preserving custom kit lists and backing up the previous config.
+- The preset and migration regressions cover the bundled Mace and Spear Mace rules, repeat startup, and operator customizations. Confirm reach and Lunge in game after deployment. The project has no local EARS/state helper.

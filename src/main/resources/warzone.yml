@@ -341,10 +341,10 @@ kits:
   mace:
     enabled: true
     display-name: "<gold>Mace"
-    description: "<gray>Mace combat without Spear Lunge or cobwebs."
+    description: "<gray>Mace combat without spears or cobwebs."
     icon: MACE
     modifiers:
-      - no-lunge
+      - spear-disabled
   spear-mace:
     enabled: true
     display-name: "<gold>Spear Mace"

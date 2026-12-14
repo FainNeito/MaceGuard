@@ -110,6 +110,33 @@ class WarzoneMigrationServiceTest {
     }
 
 
+    @Test void updatesLegacyMaceKitWithoutTouchingOtherKitRules() {
+        YamlConfiguration defaults = bundledDefaults();
+        YamlConfiguration old = bundledDefaults();
+        old.set("kits.mace.modifiers", List.of("no-lunge"));
+        old.set("kits.mace.description", "<gray>Mace combat without Spear Lunge or cobwebs.");
+        old.set("kits.spear-mace.modifiers", List.of("lunge-cooldown-10"));
+
+        assertTrue(WarzoneMigrationService.updateLegacyMaceKit(old, defaults));
+
+        assertEquals(List.of("spear-disabled"), old.getStringList("kits.mace.modifiers"));
+        assertEquals(defaults.getString("kits.mace.description"), old.getString("kits.mace.description"));
+        assertEquals(List.of("lunge-cooldown-10"), old.getStringList("kits.spear-mace.modifiers"));
+        assertFalse(WarzoneMigrationService.updateLegacyMaceKit(old, defaults));
+    }
+
+    @Test void preservesCustomKitOrUnavailableSpearRule() {
+        YamlConfiguration defaults = bundledDefaults();
+        YamlConfiguration old = bundledDefaults();
+        old.set("kits.mace.modifiers", List.of("no-lunge", "cobwebs"));
+        assertFalse(WarzoneMigrationService.updateLegacyMaceKit(old, defaults));
+
+        old.set("kits.mace.modifiers", List.of("no-lunge"));
+        old.set("modifiers.spear-disabled.enabled", false);
+        assertFalse(WarzoneMigrationService.updateLegacyMaceKit(old, defaults));
+        assertEquals(List.of("no-lunge"), old.getStringList("kits.mace.modifiers"));
+    }
+
     @Test void schemaSixMigrationPreservesDefinitionsAndDefaultsCombatSafely() {
         YamlConfiguration schemaSix = bundledDefaults();
         schemaSix.set("config-version", 6);

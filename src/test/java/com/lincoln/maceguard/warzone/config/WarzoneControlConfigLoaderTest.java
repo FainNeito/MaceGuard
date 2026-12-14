@@ -47,12 +47,15 @@ class WarzoneControlConfigLoaderTest {
             assertFalse(active.elytraGlidingAllowed(), id);
             if (id.equals("smp") || id.equals("cart")) {
                 assertEquals(RestrictionMode.DISABLED, active.restrictions().get(mace).mode());
-                assertEquals(RestrictionMode.DISABLED, active.restrictions().get(RestrictionTarget.SPEAR).mode());
             } else {
                 assertFalse(active.restrictions().containsKey(mace), id);
-                assertFalse(active.restrictions().containsKey(RestrictionTarget.SPEAR), id);
             }
-            assertEquals(id.equals("mace"), active.restrictions().containsKey(RestrictionTarget.SPEAR_LUNGE), id);
+            if (id.equals("spear-mace")) {
+                assertFalse(active.restrictions().containsKey(RestrictionTarget.SPEAR), id);
+            } else {
+                assertEquals(RestrictionMode.DISABLED, active.restrictions().get(RestrictionTarget.SPEAR).mode(), id);
+            }
+            assertFalse(active.restrictions().containsKey(RestrictionTarget.SPEAR_LUNGE), id);
         }
     }
 
