@@ -754,10 +754,8 @@ public final class WarzoneGuiManager implements Listener {
     private String currentRule(RestrictionTarget target, WarzoneConfig.ActiveSet active, boolean scope) {
         if (!scope) return "<dark_gray>Inactive";
 
-        WarzoneConfig.Restriction restriction = active.restrictions().get(target);
-        if ((target == RestrictionTarget.SPEAR_DAMAGE || target == RestrictionTarget.SPEAR_LUNGE)
-                && active.restrictions().get(RestrictionTarget.SPEAR) != null
-                && active.restrictions().get(RestrictionTarget.SPEAR).mode() == RestrictionMode.DISABLED) {
+        WarzoneConfig.Restriction restriction = active.displayRestriction(target);
+        if (target.effectOnly() && restriction != null && restriction.target() == RestrictionTarget.SPEAR) {
             return "<#C0261D>Disabled <dark_gray>• Spears disabled";
         }
         if (restriction == null) return "<#B6D7A8>Allowed";

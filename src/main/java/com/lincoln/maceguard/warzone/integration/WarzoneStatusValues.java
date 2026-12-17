@@ -111,7 +111,7 @@ final class WarzoneStatusValues {
     private static String status(boolean scopeActive, WarzoneConfig.ActiveSet active,
                                  RestrictionTarget target) {
         if (!scopeActive) return "Inactive";
-        WarzoneConfig.Restriction restriction = active.restrictions().get(target);
+        WarzoneConfig.Restriction restriction = active.displayRestriction(target);
         if (restriction == null) return "Allowed";
         if (restriction.mode() == RestrictionMode.DISABLED) return "Disabled";
         return restriction.cooldown().getSeconds() + "s cooldown";
@@ -128,7 +128,7 @@ final class WarzoneStatusValues {
                                     WarzoneConfig.ActiveSet active,
                                     RestrictionTarget target) {
         if (!scopeActive) return false;
-        WarzoneConfig.Restriction restriction = active.restrictions().get(target);
+        WarzoneConfig.Restriction restriction = active.displayRestriction(target);
         return restriction != null && restriction.mode() == RestrictionMode.DISABLED;
     }
 
@@ -136,7 +136,7 @@ final class WarzoneStatusValues {
                                         WarzoneConfig.ActiveSet active,
                                         RestrictionTarget target) {
         if (!scopeActive) return 0;
-        WarzoneConfig.Restriction restriction = active.restrictions().get(target);
+        WarzoneConfig.Restriction restriction = active.displayRestriction(target);
         return restriction != null && restriction.mode() == RestrictionMode.COOLDOWN
                 ? restriction.cooldown().getSeconds() : 0;
     }

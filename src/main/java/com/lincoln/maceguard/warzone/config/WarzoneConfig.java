@@ -158,6 +158,15 @@ public record WarzoneConfig(
             this(modifierIds, displayName, description, effects, restrictions, Set.of(), Map.of());
         }
 
+        /** Display the governing rule without rewriting the configured modifiers or combat policy. */
+        public Restriction displayRestriction(RestrictionTarget target) {
+            if (target == RestrictionTarget.SPEAR_DAMAGE || target == RestrictionTarget.SPEAR_LUNGE) {
+                Restriction spear = restrictions.get(RestrictionTarget.SPEAR);
+                if (spear != null && spear.mode() == RestrictionMode.DISABLED) return spear;
+            }
+            return restrictions.get(target);
+        }
+
         public String id() { return String.join("+", modifierIds); }
         public boolean cobwebsAllowed() { return effects.contains(Effect.COBWEBS); }
         public boolean cartsAllowed() { return effects.contains(Effect.CARTS); }
