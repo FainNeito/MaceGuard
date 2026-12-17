@@ -29,6 +29,8 @@ The implementation predates this SPEAR record. Existing tests are not claimed as
 Local EARS/state helpers are absent. Requirements and these task/evidence records provide manual traceability.
 
 | MG-WZ-10/11 | spec/prove/engine/arch/refine | Fix initial WorldGuard water right-click routing and separate flint item-use result | Two regressions reproduced; focused 36 and full 604 tests pass; PR CI and live acceptance pending |
+| MG-WZ-11B | spec/prove/engine/arch/refine | Restore the final Cart Flint and Steel permission without general build access | Isolated Java checks in verification.md; native client and release candidate acceptance pending |
+
 ## Lunge combat retag follow-up
 
 - [ ] MG-RELEASE-01: Resolve the two final-head Codacy findings without changing accepted Lunge behavior; run canonical verification and obtain exact-head hosted checks/review.

@@ -2,6 +2,14 @@
 
 ## Local evidence
 
+### MG-WZ-11B: Cart Flint and Steel final placement
+
+- JDK 21.0.13, `mvnw -o -B clean verify`: 695 tests passed, no failures, errors or skips. Regressions cover exact kit identity, vetoes, build permission, multiple cells, support, item and material identity, protected overlays, virtual/missing regions and effective scope.
+- Two non-op Java 26.3 protocol clients joined a private loopback Leaf 26.3 build 39 server with WorldGuard 7.0.21 and WorldEdit 7.4.6. The fixture used the unchanged MaceGuard configuration, a synthetic Warzone with build, block place/break, use, interact and lighter denied and the global lighter ban off. No operators were present. A console-seeded, pre-loaded crossbow was fired by the client through the same cell for each comparison.
+- Arrow fire ticks on impact (unlit / control fire / non-op Flint and Steel) were **0 / 297 / 0** with the installed binary and separately with #14, including an opt-in cover replay. In the failing trace, ignition passed but the following WorldGuard block placement was denied. The isolated correction yielded **0 / 297 / 297**. Ordinary grass also accepted the fire.
+- The server verified one successful ignition on grass and 15 denials: three other kits (SMP, Mace, Spear Mace), six protected destinations, both directions across a protected outer boundary, a player inside the entrance, a later Bukkit veto, a fire charge and a generic dirt placement. Each denial left the destination empty. Combustion notifications for both lit shots reported cancellation, but the actual arrow retained its fire ticks on block impact. This is not a target-damage or player-combustion test.
+- This does not establish native or production acceptance. Before activation, check the exact combined artifact on the actual region layout and full plugin stack, fire containment during and after rotation (including persistent fuels), and a signed non-op client. No server settings, public commands, website exports or deployment changes are part of this fix.
+
 ### Production-readiness follow-up, 2026-10-19
 
 - Spec/prove: exact-head Codacy annotations identified `onLunge` complexity 10 against a limit of 8, and the J2EE class-loader rule on `plugin.getClass().getClassLoader()`. These are hosted static-analysis findings, not new gameplay failures. The user authorized the remaining release preparation and Test acceptance while explicitly excluding SuperVanish repair; production upload/activation remains out of scope.

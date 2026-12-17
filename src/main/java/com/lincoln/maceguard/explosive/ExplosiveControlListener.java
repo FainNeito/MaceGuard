@@ -4,6 +4,7 @@ import com.lincoln.maceguard.MaceGuardPlugin;
 import com.lincoln.maceguard.temporary.TemporaryBlock;
 import com.lincoln.maceguard.temporary.TemporaryBlockAdmissionJournal;
 import com.lincoln.maceguard.temporary.TemporaryBlockService;
+import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
 import com.lincoln.maceguard.warzone.runtime.WarzoneModule;
 import com.lincoln.maceguard.warzone.runtime.WarzoneRuntime;
 import com.lincoln.maceguard.worldguard.WorldGuardQueryService;
@@ -26,6 +27,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.entity.EntityCombustByEntityEvent;
@@ -156,12 +158,51 @@ public final class ExplosiveControlListener implements Listener {
             return;
         }
         if (event.getOriginalEvent() instanceof BlockPlaceEvent original) {
-            grantCartRailPlacement(event, original);
+            if (original.isCancelled()) return;
+            if (original.getBlockPlaced().getType() == Material.FIRE) {
+                if (cartFlintPlacement(event, original)) event.setAllowed(true);
+            } else {
+                grantCartRailPlacement(event, original);
+            }
             return;
         }
         if (event.getOriginalEvent() instanceof BlockIgniteEvent original) {
             grantCartIgnition(event, original);
         }
+    }
+
+    // Leaf fires a second WorldGuard placement delegate after a successful BlockIgniteEvent.
+    // Authorize only the actual flint-produced fire cell, not generic block or item use.
+    private boolean cartFlintPlacement(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent delegate,
+                                       BlockPlaceEvent original) {
+        Block target = original.getBlockPlaced();
+        if (!original.canBuild() || original instanceof BlockMultiPlaceEvent
+                || delegate.isCancelled() || delegate.getEffectiveMaterial() != Material.FIRE
+                || delegate.getBlocks().size() != 1 || !target.equals(delegate.getBlocks().getFirst())
+                || original.getItemInHand().getType() != Material.FLINT_AND_STEEL
+                || original.getBlockReplacedState().getType() != Material.AIR) return false;
+        Block support = original.getBlockAgainst();
+        if (support.getType() == Material.TNT || support.getType() == Material.OBSIDIAN
+                || isInteractableMaterial(support.getType()) || !adjacent(support, target)) return false;
+
+        if (!cartModifierActive(target.getLocation())) return false;
+        WarzoneRuntime active = warzoneRuntime();
+        if (active == null) return false;
+        var selection = active.rotations().activeSelection();
+        if (selection == null || selection.sourceType() != SelectionSourceType.KIT
+                || !"cart".equals(selection.sourceId()) || !selection.activeSet().cartsAllowed()) return false;
+        String id = active.config().region().id();
+        Location actor = original.getPlayer().getLocation();
+        return active.appliesAt(actor) && active.appliesAt(support.getLocation())
+                && worldGuard.cartFireInterior(actor, id)
+                && worldGuard.cartFireInterior(support.getLocation(), id)
+                && worldGuard.cartFireInterior(target.getLocation(), id);
+    }
+
+    private static boolean adjacent(Block a, Block b) {
+        return a.getWorld() == b.getWorld()
+                && Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY())
+                + Math.abs(a.getZ() - b.getZ()) == 1;
     }
 
     private void grantCartRailPlacement(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent event,

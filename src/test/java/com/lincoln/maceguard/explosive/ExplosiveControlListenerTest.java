@@ -3,7 +3,9 @@ package com.lincoln.maceguard.explosive;
 import com.lincoln.maceguard.MaceGuardPlugin;
 import com.lincoln.maceguard.bootstrap.PluginRuntime;
 import com.lincoln.maceguard.warzone.config.WarzoneConfig;
+import com.lincoln.maceguard.warzone.rotation.ActiveSelection;
 import com.lincoln.maceguard.warzone.rotation.RotationManager;
+import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
 import com.lincoln.maceguard.warzone.runtime.WarzoneModule;
 import com.lincoln.maceguard.warzone.runtime.WarzoneRuntime;
 import com.lincoln.maceguard.worldguard.WorldGuardQueryService;
@@ -22,6 +24,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -145,6 +148,130 @@ class ExplosiveControlListenerTest {
             f.cart.listener.onWorldGuardCartUseBlock(f.blockUse);
         }
         verify(f.blockUse, never()).setAllowed(true);
+    }
+
+    @Test void flintGrantCoversTheSecondSingleFirePlacementButNeverReopensAVeto() {
+        var f = new FirePlacement();
+        f.attempt();
+        verify(f.delegate).setAllowed(true);
+        verify(f.place, never()).setCancelled(false);
+        clearInvocations(f.delegate);
+        when(f.place.isCancelled()).thenReturn(true);
+        f.attempt();
+        when(f.place.isCancelled()).thenReturn(false);
+        when(f.delegate.isCancelled()).thenReturn(true);
+        f.attempt();
+        when(f.delegate.isCancelled()).thenReturn(false);
+        when(f.place.canBuild()).thenReturn(false);
+        f.attempt();
+        var multi = mock(org.bukkit.event.block.BlockMultiPlaceEvent.class);
+        when(multi.getBlockPlaced()).thenReturn(f.base.fire);
+        when(multi.canBuild()).thenReturn(true);
+        when(f.delegate.getOriginalEvent()).thenReturn(multi);
+        f.attempt();
+        verify(f.delegate, never()).setAllowed(true);
+    }
+
+    @Test void flintPlacementMustBeRealFireInAirWithFlintAndAnAdjacentSafeSupport() {
+        var f = new FirePlacement();
+        for (Material type : List.of(Material.FIRE_CHARGE, Material.TNT, Material.LAVA_BUCKET, Material.AIR)) {
+            when(f.item.getType()).thenReturn(type);
+            f.attempt();
+        }
+        when(f.item.getType()).thenReturn(Material.FLINT_AND_STEEL);
+        for (Material type : List.of(Material.TNT, Material.OBSIDIAN, Material.CHEST, Material.OAK_DOOR)) {
+            when(f.base.clicked.getType()).thenReturn(type);
+            f.attempt();
+        }
+        when(f.base.clicked.getType()).thenReturn(Material.STONE);
+        when(f.base.clicked.getY()).thenReturn(62);
+        f.attempt();
+        when(f.base.clicked.getY()).thenReturn(63);
+        when(f.prior.getType()).thenReturn(Material.SHORT_GRASS);
+        f.attempt();
+        when(f.prior.getType()).thenReturn(Material.AIR);
+        when(f.delegate.getBlocks()).thenReturn(List.of(f.base.fire, f.base.clicked));
+        f.attempt();
+        when(f.delegate.getBlocks()).thenReturn(List.of(f.base.clicked));
+        f.attempt();
+        when(f.delegate.getBlocks()).thenReturn(List.of(f.base.fire));
+        for (Material type : List.of(Material.NETHER_PORTAL, Material.TNT, Material.STONE, Material.SOUL_FIRE)) {
+            when(f.delegate.getEffectiveMaterial()).thenReturn(type);
+            f.attempt();
+            when(f.base.fire.getType()).thenReturn(type);
+            f.attempt();
+            when(f.base.fire.getType()).thenReturn(Material.FIRE);
+        }
+        verify(f.delegate, never()).setAllowed(true);
+    }
+
+    @Test void flintPlacementDeniesAnyOtherKitOrUnresolvedOrProtectedLocation() {
+        var f = new FirePlacement();
+        var rotations = f.base.cart.runtime.rotations();
+        var active = rotations.active();
+        for (var type : SelectionSourceType.values()) {
+            for (String id : List.of("cart", "smp", "mace", "other")) {
+                if (type == SelectionSourceType.KIT && id.equals("cart")) continue;
+                when(rotations.activeSelection()).thenReturn(new ActiveSelection(type, id, active, true));
+                f.attempt();
+            }
+        }
+        when(rotations.activeSelection()).thenReturn(new ActiveSelection(SelectionSourceType.KIT, "cart", active, false));
+        for (var point : List.of(f.base.cart.location, f.actor, f.support)) {
+            when(f.base.cart.runtime.appliesAt(point)).thenReturn(false);
+            f.attempt();
+            when(f.base.cart.runtime.appliesAt(point)).thenReturn(true);
+            when(f.base.cart.worldGuard.cartFireInterior(point, "warzone")).thenReturn(false);
+            f.attempt();
+            when(f.base.cart.worldGuard.cartFireInterior(point, "warzone")).thenReturn(true);
+        }
+        when(rotations.active()).thenReturn(new WarzoneConfig.ActiveSet(
+                List.of(), "None", "None", Set.of(), Map.of()));
+        f.attempt();
+        verify(f.delegate, never()).setAllowed(true);
+    }
+
+    private final class FirePlacement {
+        final FlintHarness base = new FlintHarness();
+        final BlockPlaceEvent place = mock(BlockPlaceEvent.class);
+        final com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent delegate =
+                mock(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent.class);
+        final org.bukkit.block.BlockState prior = mock(org.bukkit.block.BlockState.class);
+        final org.bukkit.inventory.ItemStack item = mock(org.bukkit.inventory.ItemStack.class);
+        final Location actor = mock(Location.class);
+        final Location support = mock(Location.class);
+        FirePlacement() {
+            var world = mock(org.bukkit.World.class);
+            var rotations = base.cart.runtime.rotations();
+            var config = mock(WarzoneConfig.class);
+            when(config.region()).thenReturn(new WarzoneConfig.Region("world", "warzone", List.of()));
+            when(base.cart.runtime.config()).thenReturn(config);
+            var active = rotations.active();
+            when(rotations.activeSelection()).thenReturn(new ActiveSelection(SelectionSourceType.KIT, "cart", active, false));
+            when(base.clicked.getLocation()).thenReturn(support);
+            when(base.player.getLocation()).thenReturn(actor);
+            when(base.cart.runtime.appliesAt(actor)).thenReturn(true);
+            when(base.cart.runtime.appliesAt(support)).thenReturn(true);
+            for (var point : List.of(base.cart.location, actor, support))
+                when(base.cart.worldGuard.cartFireInterior(point, "warzone")).thenReturn(true);
+            when(base.fire.getType()).thenReturn(Material.FIRE);
+            when(base.fire.getWorld()).thenReturn(world);
+            when(base.clicked.getWorld()).thenReturn(world);
+            when(base.fire.getY()).thenReturn(64);
+            when(base.clicked.getY()).thenReturn(63);
+            when(prior.getType()).thenReturn(Material.AIR);
+            when(item.getType()).thenReturn(Material.FLINT_AND_STEEL);
+            when(place.getBlockPlaced()).thenReturn(base.fire);
+            when(place.getBlockReplacedState()).thenReturn(prior);
+            when(place.getBlockAgainst()).thenReturn(base.clicked);
+            when(place.getItemInHand()).thenReturn(item);
+            when(place.getPlayer()).thenReturn(base.player);
+            when(place.canBuild()).thenReturn(true);
+            when(delegate.getOriginalEvent()).thenReturn(place);
+            when(delegate.getBlocks()).thenReturn(List.of(base.fire));
+            when(delegate.getEffectiveMaterial()).thenReturn(Material.FIRE);
+        }
+        void attempt() { base.cart.listener.onWorldGuardCartBlockPlace(delegate); }
     }
 
     private final class FlintHarness {
