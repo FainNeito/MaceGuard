@@ -45,6 +45,7 @@ public final class TemporaryBlockService implements Listener {
     private final Function<UUID, World> worldLookup;
     private final Function<String, BlockData> blockDataFactory;
     private final Map<String, TemporaryBlock> tracked = new LinkedHashMap<>();
+    private final Map<UUID, Integer> coverCounts = new java.util.HashMap<>();
     private final EnumMap<TerminalReason, Long> terminalReasons =
             new EnumMap<>(TerminalReason.class);
     private final Deque<TraceEvent> traceEvents = new ArrayDeque<>(TRACE_LIMIT);
@@ -100,7 +101,14 @@ public final class TemporaryBlockService implements Listener {
         for (TerminalReason reason : TerminalReason.values()) terminalReasons.put(reason, 0L);
         loadPrimaryState();
         loadEmergencyState();
-        if (startTicker) start();
+        tracked.values().forEach(this::indexCover);
+        clearCartCover(); // A previous runtime never lends its cover to a new session.
+        if (startTicker) {
+            start();
+            for (World world : plugin.getServer().getWorlds()) {
+                for (var chunk : world.getLoadedChunks()) sweepCartCover(chunk);
+            }
+        }
     }
 
     private void loadPrimaryState() {
@@ -144,6 +152,12 @@ public final class TemporaryBlockService implements Listener {
         if (!acceptingNewTemporaryBlocks() || tracked.size() >= maxTracked) return false;
         String key = entry.storageKey();
         if (tracked.containsKey(key)) return false;
+        if (entry.isKind(TemporaryBlock.Kind.CART_COVER)) {
+            World world = world(entry);
+            if (!entry.cartCover() || world == null || !world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4)
+                    || !CartCoverMarkers.mark(world.getBlockAt(entry.x(), entry.y(), entry.z()))) return false;
+            indexCover(entry);
+        }
         tracked.put(key, entry);
         CompletableFuture<Void> persisted = persist();
         if (persisted.isCompletedExceptionally()) {
@@ -154,6 +168,43 @@ public final class TemporaryBlockService implements Listener {
     }
 
     public int count() { return tracked.size(); }
+
+    private void indexCover(TemporaryBlock entry) {
+        if (entry.cartCover()) coverCounts.merge(entry.coverOwner(), 1, Integer::sum);
+    }
+
+    private void forgetCover(TemporaryBlock entry) {
+        if (!entry.cartCover()) return;
+        coverCounts.computeIfPresent(entry.coverOwner(), (owner, count) -> count <= 1 ? null : count - 1);
+        World world = world(entry);
+        if (world != null && world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4))
+            CartCoverMarkers.forget(world.getBlockAt(entry.x(), entry.y(), entry.z()));
+    }
+
+    boolean hasCartCover() { return !coverCounts.isEmpty(); }
+    int coverCount(UUID owner) { return coverCounts.getOrDefault(owner, 0); }
+
+    public void clearCartCover() {
+        if (hasCartCover()) clearMatching(TemporaryBlock::cartCover);
+    }
+
+    TemporaryBlock coverAt(Block block) {
+        if (!hasCartCover()) return null;
+        TemporaryBlock entry = tracked.get(block.getWorld().getUID() + ":" + block.getX() + ":"
+                + block.getY() + ":" + block.getZ());
+        return entry != null && entry.cartCover() && CartCoverMarkers.owns(block) ? entry : null;
+    }
+
+    /** Reconcile after Bukkit has committed a break or rolled a vetoed placement back. */
+    void reconcileCoverNextTick(TemporaryBlock entry) {
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            if (shuttingDown || tracked.get(entry.storageKey()) != entry) return;
+            World world = world(entry);
+            if (world == null || !world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4)) return;
+            if (!matchesManagedBlock(world.getBlockAt(entry.x(), entry.y(), entry.z()), entry))
+                discardMatching(candidate -> candidate == entry);
+        });
+    }
 
     /** Forget a tracked Warzone web only after water actually replaced it. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -241,6 +292,7 @@ public final class TemporaryBlockService implements Listener {
     }
 
     public void shutdown() {
+        clearCartCover();
         shuttingDown = true;
         if (ticker != null) ticker.cancel();
         if (persistenceHealthy && !emergencyRecoveryPending()) {
@@ -397,8 +449,13 @@ public final class TemporaryBlockService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkLoad(ChunkLoadEvent event) {
+        sweepCartCover(event.getChunk());
         processAvailable(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ(),
                 System.currentTimeMillis());
+    }
+
+    private void sweepCartCover(org.bukkit.Chunk chunk) {
+        CartCoverMarkers.sweep(chunk, block -> coverAt(block) != null);
     }
 
     private void start() {
@@ -502,6 +559,8 @@ public final class TemporaryBlockService implements Listener {
     }
 
     private boolean matchesManagedBlock(Block block, TemporaryBlock entry) {
+        if (entry.isKind(TemporaryBlock.Kind.CART_COVER))
+            return entry.cartCover() && block.getType() == Material.STONE && CartCoverMarkers.owns(block);
         if (entry.isKind(TemporaryBlock.Kind.WARZONE_WATER))
             return isWaterSource(block.getBlockData());
         return matchesRecordedData(block, entry.expectedBlockData(), true);
@@ -849,6 +908,7 @@ public final class TemporaryBlockService implements Listener {
     private void removeRecoveryEntry(String key, TemporaryBlock entry, RestoreOutcome outcome) {
         recordTrace(entry, outcome.reason().name(), outcome.observedCurrentBlockData());
         tracked.remove(key);
+        forgetCover(entry);
         terminalReasons.merge(outcome.reason(), 1L, Long::sum);
     }
 
@@ -904,6 +964,7 @@ private String recoveryEntryNoun(int pending) {
                         TerminalReason reason, String observedCurrentBlockData) {
         recordTrace(entry, reason.name(), observedCurrentBlockData);
         iterator.remove();
+        forgetCover(entry);
         terminalReasons.merge(reason, 1L, Long::sum);
         removeFromEmergencyRecovery(entry);
     }

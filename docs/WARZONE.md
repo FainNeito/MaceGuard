@@ -402,3 +402,19 @@ All existing generic, restriction, and indexed modifier placeholders remain. Ind
 `/warzone debug` includes schema, schedule state, active and carried modifiers, CombatLogX availability, tag/bypass/timer state for a selected player, effective combat-zone status, latch and retained stasis policy, Elytra decision, state-store health, exact scope resolution, cooldown count, and temporary-cobweb status.
 
 For staging-only event ordering, an administrator with `warzonerotator.command.debug` may use `/maceguardpearltrace on <player>`, `/maceguardpearltrace show <player>`, and `/maceguardpearltrace off <player>`. Tracing is disabled by default, expires after ten minutes, is bounded to 128 records for each of at most ten selected players, and does not alter enforcement. Trace detail strings are formatted only while a session for that player is active.
+
+## Optional Cart stone cover (schema 7)
+
+**Off by default.** Existing configurations need no migration. Do not relax WorldGuard flags. Before enabling, identify *all* entrances on the real map, protect them with dedicated physical WorldGuard regions covering their full vertical access, and verify the boundary from both sides. The list below is illustrative, not a set of production IDs:
+
+```yaml
+cart-cover:
+  enabled: false
+  entrance-region-ids: [west-gate, east-gate]
+```
+
+Use `/warzone validate` with the proposed configuration in isolation. Enabling requires one to 32 distinct reviewed IDs. Missing IDs, an unresolved WorldGuard scope, policy references, the activity halt or unavailable temporary storage do not grant a placement. Both participants and the target must be in the effective Warzone; only the Warzone region itself may intersect the target's 5×3×5 box. Any overlapping protected region is excluded, including lower priorities.
+
+Only the named `cart` kit with CARTS active enables cover. Each ordinary Survival placement uses one of the player's own stones and must replace plain AIR. A player can have four outstanding across reconnects. Anyone eligible can mine tracked cover without loot or XP; map stone stays protected. No attached rails, buttons, redstone or webs. Do not place cover on paths or farmland, beside cacti or chorus plants, or against an unloaded neighboring chunk. Protected grass and mycelium under tracked cover do not decay to dirt. Normal Cart rails and Flint and Steel elsewhere are unchanged. Cover disappears on the first maintenance pass at or after 30 seconds (normally within one second), kit exit, accepted reload or shutdown. Unloaded chunks defer cleanup without a normal forced load.
+
+Before downgrading, disable the feature, allow deferred cleanup to finish, and verify no outstanding CART_COVER entries. Do not delete the temporary-block state or admission journals. This adds no public commands or permissions.

@@ -43,6 +43,7 @@ public final class WarzoneModule {
     private ReloadState pendingReloadState;
     private BukkitTask cartCleanupTask;
     private boolean cartsPreviouslyActive;
+    private boolean coverPreviouslyActive;
 
     public WarzoneModule(JavaPlugin plugin, TemporaryBlockService temporaryBlocks, Executor io) {
         this(plugin, temporaryBlocks, io, Clock.systemUTC(), null, null, null);
@@ -168,6 +169,7 @@ public final class WarzoneModule {
     /** Finalizes cooldown, rotation, cobweb-recovery, command, and placeholder ownership. */
     public void activateReloadCandidate() {
         completeReloadStateHandoff();
+        temporaryBlocks.clearCartCover();
         if (runtime != null) runtime.activatePendingCobwebRecovery();
         bindCommand();
         try { registerPlaceholder(); }
@@ -228,12 +230,22 @@ public final class WarzoneModule {
     public void bindCartCleanup(Runnable cleanup) {
         Objects.requireNonNull(cleanup, "cleanup");
         if (cartCleanupTask != null) cartCleanupTask.cancel();
+        coverPreviouslyActive = cartCoverActive();
         cartsPreviouslyActive = runtime != null && runtime.rotations().active().cartsAllowed();
         cartCleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             boolean active = runtime != null && runtime.rotations().active().cartsAllowed();
             if (cartsPreviouslyActive && !active) cleanup.run();
             cartsPreviouslyActive = active;
+            boolean coverActive = cartCoverActive();
+            if (coverPreviouslyActive && !coverActive) temporaryBlocks.clearCartCover();
+            coverPreviouslyActive = coverActive;
         }, 1L, 1L);
+    }
+
+    /** An identical modifier set from a custom/other kit is not the Cart kit. */
+    public boolean cartCoverActive() {
+        return runtime != null && runtime.gameplayScopeActive()
+                && runtime.controlConfig().cartCover().active(runtime.rotations().activeSelection());
     }
 
     public void reload(CommandSender sender) {
@@ -303,6 +315,7 @@ public final class WarzoneModule {
             }
         }
         replacement.activatePendingCobwebRecovery();
+        temporaryBlocks.clearCartCover();
         replacement.reconcileVisualCooldowns();
     }
 
@@ -348,6 +361,13 @@ public final class WarzoneModule {
         });
         if (region.worldLoaded() && worldGuardQueries != null) {
             org.bukkit.World world = org.bukkit.Bukkit.getWorld(region.worldName());
+            if (config.cartCover().enabled()) {
+                for (String id : config.cartCover().entranceRegionIds()) {
+                    if (!worldGuardQueries.regionExists(world, id))
+                        errors.add("cart-cover.entrance-region-ids region '" + id
+                                + "' is unresolved in world '" + region.worldName() + "'.");
+                }
+            }
             for (String id : config.gameplay().combat().warzoneTag().blockedRegionIds()) {
                 if (!worldGuardQueries.regionExists(world, id))
                     errors.add("combat.warzone-tag.blocked-region-ids region '" + id

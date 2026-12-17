@@ -15,3 +15,11 @@
 - `CombatPositionListener` cancels entry into configured safe regions; `WorldGuardQueryService` owns platform geometry queries. Movement within and out of a region remains permitted.
 - Warzone bucket water uses a distinct kind in the existing temporary-block journal. When COBWEBS turns off, runtime cleanup replaces still-present owned sources with air using physics so their flow can drain. A web placed in an owned source records air as its restoration state.
 - `WarzoneWaterProtection` shares the bucket/flow destination allowlist. `CombatVaultCommandListener` denies guild vault commands for all active CombatLogX combat tags, including when Warzone gameplay is disabled.
+
+## MG-CART-COVER
+
+CartCoverListener checks both the player's location and a two-block inset around the target against live WorldGuard geometry and named policies. It only pre-allows an exact single-block delegate and rechecks the final Bukkit event. Vanilla consumes the placed stone. The plugin does not debit inventory, refund, break naturally, reopen cancellation, or authorize general use/build flags.
+
+Surface checks refuse vulnerable paths, farmland and adjacent cacti or chorus plants. A narrow fade veto protects grass and mycelium directly beneath owned stone without changing ordinary decay.
+
+The shared temporary-block service records CART_COVER entries with the owner UUID, maintains a main-thread owner count, and recovers through the existing synchronous admission journal. A chunk-local ownership receipt closes the separate chunk-save/snapshot commit window: on load, orphan receipts clear stone only, never non-stone replacements. Active receipts survive natural chunk reloads. Unavailable coordinates remain pending until the service sees their world/chunk again. Reload cleanup is bound to accepted replacements, not rejected candidates.

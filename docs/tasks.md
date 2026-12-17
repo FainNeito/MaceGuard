@@ -2,6 +2,7 @@
 
 | ID | Stage | Work | State |
 |---|---|---|---|
+| MG-CART-COVER | guard | Opt-in Cart stone plus isolated ownership, protection and recovery checks | Review only; gate definitions and release parity required before activation |
 | MG-WZ-01/02 | spec | Record batch GUI behavior, permissions, and one-apply boundary | Done |
 | MG-WZ-03/06 | spec | Record Warzone latch, CombatLogX ownership, and config compatibility | Done |
 | MG-WZ-PROVE | prove | Add focused regression evidence for scope, bar, config, and GUI security | Done locally; batch draft needs live UI acceptance |

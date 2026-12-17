@@ -1,6 +1,8 @@
 package com.lincoln.maceguard.worldguard;
 
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.protection.flags.Flags;
@@ -176,6 +178,38 @@ public final class WorldGuardQueryService {
         if (target == null || !target.contains(to.getBlockX(), to.getBlockY(), to.getBlockZ()))
             return false;
         return !sameWorld || !target.contains(from.getBlockX(), from.getBlockY(), from.getBlockZ());
+    }
+
+    // Read the live region index, not the point-query cache. Even lower-priority overlays
+    // are protected. A region removed while the kit is active immediately stops new grants.
+    public boolean cartCoverArea(Location location, String id, List<String> entrances, int margin) {
+        if (WorldGuard.getInstance().getPlatform().getGlobalStateManager().activityHaltToggle) return false;
+        return cartCoverArea(regionManager(location), location, id, entrances, margin);
+    }
+
+    static boolean cartCoverArea(RegionManager manager, Location point, String id,
+                                 List<String> entrances, int margin) {
+        if (manager == null || entrances.isEmpty()) return false;
+        var outer = manager.getRegion(id);
+        if (outer == null || !outer.isPhysicalArea()) return false;
+        for (String entranceId : entrances) {
+            var entrance = manager.getRegion(entranceId);
+            if (entrance == null || !entrance.isPhysicalArea() || entrance.equals(outer)) return false;
+        }
+        int x = point.getBlockX(), y = point.getBlockY(), z = point.getBlockZ();
+        int vertical = margin == 0 ? 0 : 1;
+        // Checking only the corners would let a concave polygon intrude into the footprint.
+        for (int dx = -margin; dx <= margin; dx++) {
+            for (int dz = -margin; dz <= margin; dz++) {
+                if (!outer.contains(x + dx, y - vertical, z + dz)
+                        || !outer.contains(x + dx, y + vertical, z + dz)) return false;
+            }
+        }
+        var footprint = new ProtectedCuboidRegion("mg-cart-check",
+                BlockVector3.at(x - margin, y - vertical, z - margin),
+                BlockVector3.at(x + margin, y + vertical, z + margin));
+        var regions = manager.getApplicableRegions(footprint);
+        return !regions.isVirtual() && regions.getRegions().equals(java.util.Set.of(outer));
     }
 
     public boolean regionExists(World world, String regionId) {
