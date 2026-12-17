@@ -19,6 +19,8 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Arrow;
+import org.bukkit.event.Event.Result;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -137,6 +139,7 @@ class ExplosiveControlListenerTest {
         when(original.getPlayer()).thenReturn(f.player);
         when(original.getBlock()).thenReturn(f.fire);
         when(place.getOriginalEvent()).thenReturn(original);
+        when(place.getExplicitResult()).thenReturn(Result.DEFAULT);
         when(f.cart.worldGuard.lighterAllowed(f.cart.location, f.player)).thenReturn(true);
         f.cart.listener.onWorldGuardCartBlockPlace(place);
         verify(place).setAllowed(true);
@@ -220,6 +223,94 @@ class ExplosiveControlListenerTest {
         listener.onCartFlintPlacement(f.place);
         verify(journal).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
         verify(f.place).setCancelled(true);
+    }
+
+    @Test void nativeFireBuilderBypassAndAnotherPluginsAllowDoNotNeedOurJournal() {
+        var f = new FirePlacement();
+        var journal = f.installFireJournal(false);
+        var listener = f.base.cart.listener;
+        var queries = f.base.cart.worldGuard;
+        when(queries.cartFlintPlacementNativelyAllowed(f.base.cart.location, f.base.player, List.of()))
+                .thenReturn(true);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        when(queries.cartFlintPlacementNativelyAllowed(f.base.cart.location, f.base.player, List.of()))
+                .thenReturn(false);
+        when(queries.cartFlintPlayerBypasses(f.base.cart.location, f.base.player)).thenReturn(true);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        when(queries.cartFlintPlayerBypasses(f.base.cart.location, f.base.player)).thenReturn(false);
+        when(f.delegate.getExplicitResult()).thenReturn(Result.ALLOW);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        verify(f.delegate, never()).setAllowed(true);
+        verify(f.place, never()).setCancelled(true);
+        verify(journal, never()).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test void aLaterOrdinaryPlacementStillNeedsAReceiptIfCartGrantedTheIgnition() {
+        var f = new FirePlacement();
+        var journal = f.installFireJournal(true);
+        var listener = f.base.cart.listener;
+        var ignite = mock(BlockIgniteEvent.class);
+        var initial = mock(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent.class);
+        when(ignite.getCause()).thenReturn(BlockIgniteEvent.IgniteCause.FLINT_AND_STEEL);
+        when(ignite.getBlock()).thenReturn(f.base.fire);
+        when(ignite.getPlayer()).thenReturn(f.base.player);
+        when(initial.getOriginalEvent()).thenReturn(ignite);
+        when(initial.getExplicitResult()).thenReturn(Result.DEFAULT);
+        when(initial.getResult()).thenReturn(Result.ALLOW);
+        when(f.base.fire.getType()).thenReturn(Material.AIR);
+        listener.onWorldGuardCartBlockPlace(initial);
+        verify(initial).setAllowed(true);
+        when(f.base.fire.getType()).thenReturn(Material.FIRE);
+        when(f.base.cart.worldGuard.cartFlintPlacementNativelyAllowed(f.base.cart.location, f.base.player, List.of()))
+                .thenReturn(true);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        verify(f.delegate, never()).setAllowed(true);
+        verify(journal).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        verify(f.place, never()).setCancelled(true);
+    }
+
+    @Test void defaultItemOnWorldGuardDeniedSupportCanBeOwnedEvenWithPlacementAllowed() {
+        var f = new FirePlacement();
+        var journal = f.installFireJournal(true);
+        var listener = f.base.cart.listener;
+        when(f.base.blockUse.getBlocks()).thenReturn(List.of(f.base.clicked));
+        when(f.base.blockUse.getExplicitResult()).thenReturn(Result.DEFAULT);
+        when(f.base.blockUse.getResult()).thenReturn(Result.ALLOW);
+        when(f.base.interaction.useItemInHand()).thenReturn(Result.DEFAULT);
+        when(f.base.fire.getType()).thenReturn(Material.AIR);
+        listener.onWorldGuardCartUseBlock(f.base.blockUse);
+        when(f.base.fire.getType()).thenReturn(Material.FIRE);
+        when(f.delegate.getExplicitResult()).thenReturn(Result.ALLOW);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        verify(f.delegate, never()).setAllowed(true);
+        verify(journal).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test void vetoedClickCannotLendSupportAuthorityToAnIndependentLaterFlame() {
+        var f = new FirePlacement();
+        var journal = f.installFireJournal(true);
+        var listener = f.base.cart.listener;
+        when(f.base.blockUse.getBlocks()).thenReturn(List.of(f.base.clicked));
+        when(f.base.blockUse.getExplicitResult()).thenReturn(Result.DEFAULT);
+        when(f.base.blockUse.getResult()).thenReturn(Result.ALLOW);
+        when(f.base.interaction.useItemInHand()).thenReturn(Result.DEFAULT);
+        when(f.base.fire.getType()).thenReturn(Material.AIR);
+        listener.onWorldGuardCartUseBlock(f.base.blockUse);
+        when(f.base.interaction.useItemInHand()).thenReturn(Result.DENY);
+        var click = mock(org.bukkit.event.player.PlayerInteractEvent.class);
+        when(click.getPlayer()).thenReturn(f.base.player);
+        listener.beginCartFlintClick(click);
+        when(f.base.fire.getType()).thenReturn(Material.FIRE);
+        when(f.delegate.getExplicitResult()).thenReturn(Result.ALLOW);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        verify(journal, never()).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        verify(f.place, never()).setCancelled(true);
     }
 
     @Test void flintPlacementMustBeRealFireInAirWithFlintAndAnAdjacentSafeSupport() {
@@ -320,8 +411,18 @@ class ExplosiveControlListenerTest {
             when(delegate.getOriginalEvent()).thenReturn(place);
             when(delegate.getBlocks()).thenReturn(List.of(base.fire));
             when(delegate.getEffectiveMaterial()).thenReturn(Material.FIRE);
+            when(delegate.getExplicitResult()).thenReturn(Result.DEFAULT);
         }
         void attempt() { base.cart.listener.onWorldGuardCartBlockPlace(delegate); }
+
+        TemporaryBlockAdmissionJournal installFireJournal(boolean accepts) {
+            var service = mock(TemporaryBlockService.class);
+            var journal = mock(TemporaryBlockAdmissionJournal.class);
+            when(base.cart.pluginRuntime.temporaryBlocks()).thenReturn(service);
+            when(base.cart.pluginRuntime.temporaryAdmissions()).thenReturn(journal);
+            when(journal.trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(accepts);
+            return journal;
+        }
     }
 
     private final class FlintHarness {
@@ -639,6 +740,9 @@ class ExplosiveControlListenerTest {
 
         when(plugin.isFeatureEnabled()).thenReturn(true);
         when(plugin.runtime()).thenReturn(pluginRuntime);
+        var server = mock(org.bukkit.Server.class);
+        when(plugin.getServer()).thenReturn(server);
+        when(server.getScheduler()).thenReturn(mock(org.bukkit.scheduler.BukkitScheduler.class));
         when(pluginRuntime.warzone()).thenReturn(module);
         when(module.runtime()).thenReturn(runtime);
         when(module.appliesAt(any(Location.class))).thenReturn(true);

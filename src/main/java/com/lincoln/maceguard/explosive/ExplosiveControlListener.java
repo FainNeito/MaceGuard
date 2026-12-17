@@ -8,6 +8,8 @@ import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
 import com.lincoln.maceguard.warzone.runtime.WarzoneModule;
 import com.lincoln.maceguard.warzone.runtime.WarzoneRuntime;
 import com.lincoln.maceguard.worldguard.WorldGuardQueryService;
+import com.sk89q.worldguard.bukkit.event.DelegateEvent;
+import com.sk89q.worldguard.bukkit.event.block.UseBlockEvent;
 import io.papermc.paper.event.entity.EntityInsideBlockEvent;
 import org.bukkit.ExplosionResult;
 import org.bukkit.Location;
@@ -20,6 +22,7 @@ import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event.Result;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -49,7 +52,10 @@ import org.bukkit.persistence.PersistentDataType;
 
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
@@ -75,6 +81,8 @@ public final class ExplosiveControlListener implements Listener {
     private final Set<UUID> cartPrimeClearBeforeWorldGuard = new HashSet<>();
     private final Set<UUID> cartExplosionClearBeforeWorldGuard = new HashSet<>();
     private final Set<BlockPlaceEvent> cartFlintGrants = Collections.newSetFromMap(new WeakHashMap<>());
+    private final Map<UUID, EarlyFlintGrant> cartFlintSupportGrants = new HashMap<>();
+    private final Map<UUID, EarlyFlintGrant> cartFlintIgnitionGrants = new HashMap<>();
     private boolean lifecycleActive;
     private boolean generationFenceReady;
 
@@ -164,12 +172,7 @@ public final class ExplosiveControlListener implements Listener {
         if (event.getOriginalEvent() instanceof BlockPlaceEvent original) {
             if (original.isCancelled()) return;
             if (original.getBlockPlaced().getType() == Material.FIRE) {
-                if (!event.isCancelled() && event.getEffectiveMaterial() == Material.FIRE
-                        && event.getBlocks().size() == 1 && original.getBlockPlaced().equals(event.getBlocks().getFirst())
-                        && cartFlintPlacement(original)) {
-                    cartFlintGrants.add(original);
-                    event.setAllowed(true);
-                }
+                grantFinalCartFlint(event, original);
             } else {
                 grantCartRailPlacement(event, original);
             }
@@ -180,6 +183,38 @@ public final class ExplosiveControlListener implements Listener {
         }
     }
 
+    private void grantFinalCartFlint(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent delegate,
+                                    BlockPlaceEvent original) {
+        if (original instanceof BlockMultiPlaceEvent) return;
+        Block flame = original.getBlockPlaced();
+        Player actor = original.getPlayer();
+        if (actor == null) return;
+        var supportGrant = cartFlintSupportGrants.remove(actor.getUniqueId());
+        var ignitionGrant = cartFlintIgnitionGrants.remove(actor.getUniqueId());
+        if (delegate.isCancelled() || delegate.getEffectiveMaterial() != Material.FIRE
+                || delegate.getBlocks().size() != 1 || !flame.equals(delegate.getBlocks().getFirst())
+                || worldGuard.cartFlintPlayerBypasses(flame.getLocation(), actor))
+            return;
+        boolean inheritedGrant = inheritedCartFlintGrant(supportGrant, original)
+                || inheritedCartFlintGrant(ignitionGrant, original);
+        if (!cartFlintPlacement(original)) {
+            if (inheritedGrant) original.setCancelled(true);
+            return;
+        }
+        boolean grantPlacement = needsCartFlintFireGrant(delegate, flame.getLocation(), actor);
+        if (grantPlacement || inheritedGrant) cartFlintGrants.add(original);
+        if (grantPlacement) delegate.setAllowed(true);
+    }
+
+    private boolean needsCartFlintFireGrant(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent delegate,
+                                           Location location, Player actor) {
+        if (delegate.getExplicitResult() != Result.DEFAULT) return false;
+        var flags = delegate.getRelevantFlags();
+        if (worldGuard.cartFlintPlacementNativelyAllowed(location, actor, flags)) return false;
+        // A third party's additional flag is not ours to bypass when normal fire was permitted.
+        return flags.isEmpty() || !worldGuard.cartFlintPlacementNativelyAllowed(location, actor, List.of());
+    }
+
     // Leaf fires a second WorldGuard placement delegate after a successful BlockIgniteEvent.
     // Authorize only the actual flint-produced fire cell, not generic block or item use.
     private boolean cartFlintPlacement(BlockPlaceEvent original) {
@@ -188,9 +223,17 @@ public final class ExplosiveControlListener implements Listener {
                 || original.getItemInHand().getType() != Material.FLINT_AND_STEEL
                 || original.getBlockReplacedState().getType() != Material.AIR) return false;
         Block support = original.getBlockAgainst();
-        if (support.getType() == Material.TNT || support.getType() == Material.OBSIDIAN
-                || isInteractableMaterial(support.getType()) || !adjacent(support, target)) return false;
+        return safeCartFlintFireSupport(support) && adjacent(support, target)
+                && cartFlintLocation(original.getPlayer(), support, target);
+    }
 
+    private boolean safeCartFlintFireSupport(Block support) {
+        var type = support.getType();
+        return type != Material.TNT && type != Material.OBSIDIAN
+                && !isIgnitableDecoration(type) && !isInteractableMaterial(type);
+    }
+
+    private boolean cartFlintLocation(Player player, Block support, Block target) {
         if (!cartModifierActive(target.getLocation())) return false;
         WarzoneRuntime active = warzoneRuntime();
         if (active == null) return false;
@@ -198,16 +241,19 @@ public final class ExplosiveControlListener implements Listener {
         if (selection == null || selection.sourceType() != SelectionSourceType.KIT
                 || !"cart".equals(selection.sourceId()) || !selection.activeSet().cartsAllowed()) return false;
         String id = active.config().region().id();
-        Location actor = original.getPlayer().getLocation();
-        return active.appliesAt(actor) && active.appliesAt(support.getLocation())
+        Location actor = player.getLocation();
+        return active.appliesAt(actor)
+                && (support == null || active.appliesAt(support.getLocation())
+                        && worldGuard.cartFireInterior(support.getLocation(), id))
                 && worldGuard.cartFireInterior(actor, id)
-                && worldGuard.cartFireInterior(support.getLocation(), id)
                 && worldGuard.cartFireInterior(target.getLocation(), id);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onCartFlintPlacement(BlockPlaceEvent original) {
         if (!cartFlintGrants.remove(original) || original.isCancelled()) return;
+        if (worldGuard.cartFlintPlayerBypasses(original.getBlockPlaced().getLocation(), original.getPlayer()))
+            return;
         try {
             TemporaryBlockService service = temporaryBlocks();
             TemporaryBlockAdmissionJournal journal = admissionJournal();
@@ -244,11 +290,14 @@ public final class ExplosiveControlListener implements Listener {
             if (original.isCancelled()
                     || original.getCause() != BlockIgniteEvent.IgniteCause.FLINT_AND_STEEL
                     || original.getPlayer() == null) return;
-            Location location = original.getBlock().getLocation();
-            if (cartModifierActive(location)
-                    && warzoneAppliesTo(original.getPlayer(), location)) {
-                event.setAllowed(true);
-            }
+        Block flame = original.getBlock();
+        Location location = flame.getLocation();
+        Player player = original.getPlayer();
+        if (!cartModifierActive(location) || !warzoneAppliesTo(player, location)
+                || !needsCartFlintFireGrant(event, location, player)) return;
+        if (flame.getType() == Material.AIR && cartFlintLocation(player, null, flame))
+            rememberCartFlintGrant(cartFlintIgnitionGrants, player, flame, null, event);
+        event.setAllowed(true);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -382,7 +431,7 @@ public final class ExplosiveControlListener implements Listener {
     }
 
     private void preAllowWorldGuardCartInteraction(
-            com.sk89q.worldguard.bukkit.event.DelegateEvent delegate,
+            DelegateEvent delegate,
             PlayerInteractEvent original) {
         // Bukkit predicts block and item use separately. A noninteractive support block may
         // deny block use while still accepting the lighter item; never reopen item-use DENY.
@@ -399,9 +448,53 @@ public final class ExplosiveControlListener implements Listener {
         }
 
         if (cartFlintInteraction(original)) {
+            if (delegate instanceof UseBlockEvent use && use.getExplicitResult() == Result.DEFAULT
+                    && original.useItemInHand() == Result.DEFAULT
+                    && use.getBlocks().size() == 1 && clicked.equals(use.getBlocks().getFirst())
+                    && safeCartFlintFireSupport(clicked)) {
+                Block flame = clicked.getRelative(original.getBlockFace());
+                Player player = original.getPlayer();
+                if (flame.getType() == Material.AIR && cartFlintLocation(player, clicked, flame)
+                        && !worldGuard.cartFlintSupportNativelyAllowed(clicked.getLocation(),
+                                clicked.getType(), player, use.getRelevantFlags()))
+                    rememberCartFlintGrant(cartFlintSupportGrants, player, flame, clicked, use);
+            }
             delegate.setAllowed(true);
         }
     }
+
+    // Bukkit emits these events synchronously during a click. Never carry a cancelled click's
+    // authority into another click or another target, and expire unmatched receipts next tick.
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void beginCartFlintClick(PlayerInteractEvent event) {
+        if (cartFlintSupportGrants.isEmpty() && cartFlintIgnitionGrants.isEmpty()) return;
+        var player = event.getPlayer().getUniqueId();
+        cartFlintSupportGrants.computeIfPresent(player, (key, grant) ->
+                grant.delegate().getOriginalEvent() == event ? grant : null);
+        cartFlintIgnitionGrants.remove(player);
+    }
+
+    private void rememberCartFlintGrant(Map<UUID, EarlyFlintGrant> pending, Player player,
+                                        Block flame, Block support, DelegateEvent delegate) {
+        UUID id = player.getUniqueId();
+        var grant = new EarlyFlintGrant(flame, support, delegate);
+        pending.put(id, grant);
+        plugin.getServer().getScheduler().runTask(plugin, () -> pending.remove(id, grant));
+    }
+
+    private static boolean inheritedCartFlintGrant(EarlyFlintGrant grant, BlockPlaceEvent placement) {
+        if (grant == null || !grant.flame().equals(placement.getBlockPlaced())
+                || (grant.support() != null && !grant.support().equals(placement.getBlockAgainst()))
+                || grant.delegate().getResult() != Result.ALLOW) return false;
+        return switch (grant.delegate().getOriginalEvent()) {
+            case PlayerInteractEvent click -> click.getHand() == placement.getHand()
+                    && click.useItemInHand() == Result.DEFAULT;
+            case BlockIgniteEvent ignite -> !ignite.isCancelled();
+            default -> false;
+        };
+    }
+
+    private record EarlyFlintGrant(Block flame, Block support, DelegateEvent delegate) { }
 
     private boolean cartFlintInteraction(PlayerInteractEvent original) {
         if (!isFlintBlockUse(original)) return false;
