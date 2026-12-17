@@ -123,6 +123,13 @@ public final class WorldGuardQueryService {
         return testFlintAction(location, player, relevantFlags, Flags.BLOCK_PLACE, Flags.LIGHTER);
     }
 
+    /** Additional flags belong to the delegate's caller; Cart does not reopen their explicit deny. */
+    public boolean cartFlintDelegateFlagsDenied(Location location, Player player, List<StateFlag> extras) {
+        return !extras.isEmpty() && location.getWorld() != null
+                && query().queryState(BukkitAdapter.adapt(location), WorldGuardPlugin.inst().wrapPlayer(player),
+                        extras.toArray(StateFlag[]::new)) == StateFlag.State.DENY;
+    }
+
     /** WorldGuard's block-use branches for a plain-flint support (TNT is excluded by the caller). */
     public boolean cartFlintSupportNativelyAllowed(Location location, Material material, Player player,
                                                    List<StateFlag> relevantFlags) {

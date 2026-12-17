@@ -273,22 +273,45 @@ class ExplosiveControlListenerTest {
         verify(f.place, never()).setCancelled(true);
     }
 
-    @Test void defaultItemOnWorldGuardDeniedSupportCanBeOwnedEvenWithPlacementAllowed() {
+    @Test void worldGuardDeniedSupportCanBeOwnedWithEitherNonDeniedItemResult() {
+        for (var itemUse : List.of(Result.DEFAULT, Result.ALLOW)) {
+            var f = new FirePlacement();
+            var journal = f.installFireJournal(true);
+            var listener = f.base.cart.listener;
+            when(f.base.blockUse.getBlocks()).thenReturn(List.of(f.base.clicked));
+            when(f.base.blockUse.getExplicitResult()).thenReturn(Result.DEFAULT);
+            when(f.base.blockUse.getResult()).thenReturn(Result.ALLOW);
+            when(f.base.interaction.useItemInHand()).thenReturn(itemUse);
+            when(f.base.fire.getType()).thenReturn(Material.AIR);
+            listener.onWorldGuardCartUseBlock(f.base.blockUse);
+            when(f.base.fire.getType()).thenReturn(Material.FIRE);
+            when(f.delegate.getExplicitResult()).thenReturn(Result.ALLOW);
+            f.attempt();
+            listener.onCartFlintPlacement(f.place);
+            verify(f.delegate, never()).setAllowed(true);
+            verify(journal).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        }
+    }
+
+    @Test void anAdditionalDelegateFlagCanVetoBeforeTheGrantOrBeforeTheFinalAdmission() {
         var f = new FirePlacement();
         var journal = f.installFireJournal(true);
-        var listener = f.base.cart.listener;
-        when(f.base.blockUse.getBlocks()).thenReturn(List.of(f.base.clicked));
-        when(f.base.blockUse.getExplicitResult()).thenReturn(Result.DEFAULT);
-        when(f.base.blockUse.getResult()).thenReturn(Result.ALLOW);
-        when(f.base.interaction.useItemInHand()).thenReturn(Result.DEFAULT);
-        when(f.base.fire.getType()).thenReturn(Material.AIR);
-        listener.onWorldGuardCartUseBlock(f.base.blockUse);
-        when(f.base.fire.getType()).thenReturn(Material.FIRE);
-        when(f.delegate.getExplicitResult()).thenReturn(Result.ALLOW);
+        var flags = new java.util.ArrayList<com.sk89q.worldguard.protection.flags.StateFlag>();
+        var veto = com.sk89q.worldguard.protection.flags.Flags.INTERACT;
+        when(f.delegate.getRelevantFlags()).thenReturn(flags);
+        when(f.base.cart.worldGuard.cartFlintDelegateFlagsDenied(
+                f.base.cart.location, f.base.player, List.of(veto))).thenReturn(true);
+        flags.add(veto);
         f.attempt();
-        listener.onCartFlintPlacement(f.place);
+        f.base.cart.listener.onCartFlintPlacement(f.place);
         verify(f.delegate, never()).setAllowed(true);
-        verify(journal).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        flags.clear();
+        f.attempt();
+        verify(f.delegate).setAllowed(true);
+        flags.add(veto);
+        f.base.cart.listener.onCartFlintPlacement(f.place);
+        verify(f.place).setCancelled(true);
+        verify(journal, never()).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test void vetoedClickCannotLendSupportAuthorityToAnIndependentLaterFlame() {

@@ -10,6 +10,7 @@ import com.lincoln.maceguard.warzone.runtime.WarzoneRuntime;
 import com.lincoln.maceguard.worldguard.WorldGuardQueryService;
 import com.sk89q.worldguard.bukkit.event.DelegateEvent;
 import com.sk89q.worldguard.bukkit.event.block.UseBlockEvent;
+import com.sk89q.worldguard.protection.flags.StateFlag;
 import io.papermc.paper.event.entity.EntityInsideBlockEvent;
 import org.bukkit.ExplosionResult;
 import org.bukkit.Location;
@@ -50,7 +51,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -80,7 +80,7 @@ public final class ExplosiveControlListener implements Listener {
     private final NamespacedKey cartGenerationKey;
     private final Set<UUID> cartPrimeClearBeforeWorldGuard = new HashSet<>();
     private final Set<UUID> cartExplosionClearBeforeWorldGuard = new HashSet<>();
-    private final Set<BlockPlaceEvent> cartFlintGrants = Collections.newSetFromMap(new WeakHashMap<>());
+    private final Map<BlockPlaceEvent, List<StateFlag>> cartFlintGrants = new WeakHashMap<>();
     private final Map<UUID, EarlyFlintGrant> cartFlintSupportGrants = new HashMap<>();
     private final Map<UUID, EarlyFlintGrant> cartFlintIgnitionGrants = new HashMap<>();
     private boolean lifecycleActive;
@@ -197,12 +197,16 @@ public final class ExplosiveControlListener implements Listener {
             return;
         boolean inheritedGrant = inheritedCartFlintGrant(supportGrant, original)
                 || inheritedCartFlintGrant(ignitionGrant, original);
+        if (inheritedFlintFlagVeto(supportGrant, original) || inheritedFlintFlagVeto(ignitionGrant, original)) {
+            original.setCancelled(true);
+            return;
+        }
         if (!cartFlintPlacement(original)) {
             if (inheritedGrant) original.setCancelled(true);
             return;
         }
         boolean grantPlacement = needsCartFlintFireGrant(delegate, flame.getLocation(), actor);
-        if (grantPlacement || inheritedGrant) cartFlintGrants.add(original);
+        if (grantPlacement || inheritedGrant) cartFlintGrants.put(original, delegate.getRelevantFlags());
         if (grantPlacement) delegate.setAllowed(true);
     }
 
@@ -210,6 +214,7 @@ public final class ExplosiveControlListener implements Listener {
                                            Location location, Player actor) {
         if (delegate.getExplicitResult() != Result.DEFAULT) return false;
         var flags = delegate.getRelevantFlags();
+        if (worldGuard.cartFlintDelegateFlagsDenied(location, actor, flags)) return false;
         if (worldGuard.cartFlintPlacementNativelyAllowed(location, actor, flags)) return false;
         // A third party's additional flag is not ours to bypass when normal fire was permitted.
         return flags.isEmpty() || !worldGuard.cartFlintPlacementNativelyAllowed(location, actor, List.of());
@@ -251,9 +256,15 @@ public final class ExplosiveControlListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onCartFlintPlacement(BlockPlaceEvent original) {
-        if (!cartFlintGrants.remove(original) || original.isCancelled()) return;
+        var flags = cartFlintGrants.remove(original);
+        if (flags == null || original.isCancelled()) return;
         if (worldGuard.cartFlintPlayerBypasses(original.getBlockPlaced().getLocation(), original.getPlayer()))
             return;
+        if (worldGuard.cartFlintDelegateFlagsDenied(
+                original.getBlockPlaced().getLocation(), original.getPlayer(), flags)) {
+            original.setCancelled(true);
+            return;
+        }
         try {
             TemporaryBlockService service = temporaryBlocks();
             TemporaryBlockAdmissionJournal journal = admissionJournal();
@@ -449,15 +460,18 @@ public final class ExplosiveControlListener implements Listener {
 
         if (cartFlintInteraction(original)) {
             if (delegate instanceof UseBlockEvent use && use.getExplicitResult() == Result.DEFAULT
-                    && original.useItemInHand() == Result.DEFAULT
+                    && original.useItemInHand() != Result.DENY
                     && use.getBlocks().size() == 1 && clicked.equals(use.getBlocks().getFirst())
                     && safeCartFlintFireSupport(clicked)) {
                 Block flame = clicked.getRelative(original.getBlockFace());
                 Player player = original.getPlayer();
-                if (flame.getType() == Material.AIR && cartFlintLocation(player, clicked, flame)
-                        && !worldGuard.cartFlintSupportNativelyAllowed(clicked.getLocation(),
-                                clicked.getType(), player, use.getRelevantFlags()))
-                    rememberCartFlintGrant(cartFlintSupportGrants, player, flame, clicked, use);
+                if (flame.getType() == Material.AIR && cartFlintLocation(player, clicked, flame)) {
+                    var flags = use.getRelevantFlags();
+                    if (worldGuard.cartFlintDelegateFlagsDenied(clicked.getLocation(), player, flags)) return;
+                    if (!worldGuard.cartFlintSupportNativelyAllowed(clicked.getLocation(),
+                            clicked.getType(), player, flags))
+                        rememberCartFlintGrant(cartFlintSupportGrants, player, flame, clicked, use);
+                }
             }
             delegate.setAllowed(true);
         }
@@ -488,10 +502,17 @@ public final class ExplosiveControlListener implements Listener {
                 || grant.delegate().getResult() != Result.ALLOW) return false;
         return switch (grant.delegate().getOriginalEvent()) {
             case PlayerInteractEvent click -> click.getHand() == placement.getHand()
-                    && click.useItemInHand() == Result.DEFAULT;
+                    && click.useItemInHand() != Result.DENY;
             case BlockIgniteEvent ignite -> !ignite.isCancelled();
             default -> false;
         };
+    }
+
+    private boolean inheritedFlintFlagVeto(EarlyFlintGrant grant, BlockPlaceEvent placement) {
+        if (!inheritedCartFlintGrant(grant, placement)) return false;
+        Block permissionCell = grant.support() == null ? grant.flame() : grant.support();
+        return worldGuard.cartFlintDelegateFlagsDenied(
+                permissionCell.getLocation(), placement.getPlayer(), grant.delegate().getRelevantFlags());
     }
 
     private record EarlyFlintGrant(Block flame, Block support, DelegateEvent delegate) { }
