@@ -104,6 +104,26 @@ public final class WorldGuardQueryService {
         return testBuild(location, player, Flags.LIGHTER);
     }
 
+    /** The Cart ignition exception is never an override for a second region or an emergency stop. */
+    public boolean cartFireInterior(Location point, String id) {
+        if (point.getWorld() == null || !blockPolicyAvailable()) return false;
+        var global = WorldGuard.getInstance().getPlatform().getGlobalStateManager();
+        if (global.activityHaltToggle || global.get(BukkitAdapter.adapt(point.getWorld())).blockLighter)
+            return false;
+        return cartFireInterior(regionManager(point), point, id) && effectiveBlockPolicy(point) == null;
+    }
+
+    static boolean cartFireInterior(RegionManager manager, Location point, String id) {
+        if (manager == null || manager.getRegion("__global__") != null) return false;
+        var zone = manager.getRegion(id);
+        if (zone == null || !zone.isPhysicalArea()) return false;
+        var cell = com.sk89q.worldedit.math.BlockVector3.at(
+                point.getBlockX(), point.getBlockY(), point.getBlockZ());
+        if (!zone.contains(cell)) return false;
+        var regions = manager.getApplicableRegions(cell);
+        return !regions.isVirtual() && regions.getRegions().equals(java.util.Set.of(zone));
+    }
+
     public String effectiveResetProfile(Location location) {
         if (flags.resetProfile() == null || location.getWorld() == null) return null;
         return query().queryValue(BukkitAdapter.adapt(location), null, flags.resetProfile());

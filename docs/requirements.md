@@ -6,6 +6,8 @@ This SPEAR slice covers the cumulative Warzone changes and the PR authorized on 
 
 ## EARS requirements
 
+- **MG-WZ-11B:** When a player in the named Cart kit with CARTS enabled uses Flint and Steel to light ordinary air, the final WorldGuard fire placement may proceed only when player, support and destination are all in the effective Warzone alone. Any other kit, overlay, explicit block policy, veto, non-flint item, multi-block placement or unresolved scope shall receive no additional permission.
+
 - **MG-WZ-01:** When an authorized player opens modifier management without an ID, the GUI shall let them select and deselect multiple enabled modifiers across pages before applying an override.
 - **MG-WZ-02:** While the draft is being edited, the live modifier set shall remain unchanged. Before applying, the GUI shall display additions and removals, validate conflicts and count limits, require the existing permission and kit-detachment checks, and require a duration choice.
 - **MG-WZ-03:** When CombatLogX tags a player inside an effective `warzonerotator-combat-zone: allow` region, MaceGuard shall latch Warzone combat until CombatLogX untag, death, quit, dependency loss, or runtime replacement. A CombatLogX or MaceGuard bypass shall not receive restrictions or a bar.

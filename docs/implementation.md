@@ -1,5 +1,7 @@
 # Warzone combat and batch modifier implementation
 
+- **MG-WZ-11B:** Leaf emits separate WorldGuard placement delegates for ignition and for the subsequent block placement. The existing ignition check does not authorize the second. The new path grants only the uncancelled single-cell FIRE delegate for a matching Flint and Steel placement into AIR with adjacent non-interactive support. It excludes TNT, obsidian, other fire types and unrelated item use. It checks the named kit, CARTS, player, support and target against the active runtime and current WorldGuard regions. A global stop, world lighter ban, global/overlapping region, explicit block policy or unavailable scope withholds the grant. It never uncancels Bukkit events or edits region flags, inventory or terrain.
+
 - Review cleanup extracts platform eligibility, GUI draft operations and strict config scalar readers. Runtime-validated CombatLogX signatures are bundled into private records; preference rollback, first matching expansion, region ordering and public adapter methods are preserved. Three reported caches use ConcurrentHashMap; Bukkit side effects still require the server thread. Review findings and dispositions are recorded in `docs/review-findings.md`.
 
 - `WarzoneGuiManager` owns the per-player draft. `RotationManager.previewCustom` validates the composed set; `applyPrepared` changes the live set only after preview and duration confirmation.
