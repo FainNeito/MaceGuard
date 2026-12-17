@@ -10,6 +10,12 @@ region:
     - spawn
     - market
 
+# Optional. Before enabling, protect EVERY entrance with a dedicated physical
+# WorldGuard region and list the reviewed region IDs here. Missing = no grants.
+cart-cover:
+  enabled: false
+  entrance-region-ids: []
+
 rotation:
   schedule:
     enabled: true

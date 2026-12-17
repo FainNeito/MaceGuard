@@ -17,6 +17,7 @@ import com.lincoln.maceguard.storage.ArmStateRepository;
 import com.lincoln.maceguard.storage.ResetJournalRepository;
 import com.lincoln.maceguard.storage.SnapshotRepository;
 import com.lincoln.maceguard.storage.TemporaryBlockRepository;
+import com.lincoln.maceguard.temporary.CartCoverListener;
 import com.lincoln.maceguard.temporary.CobwebListener;
 import com.lincoln.maceguard.temporary.TemporaryBlockAdmissionJournal;
 import com.lincoln.maceguard.temporary.TemporaryBlockService;
@@ -222,6 +223,8 @@ public final class MaceGuardPlugin extends JavaPlugin {
             registerListener(listeners, durability);
             registerListener(listeners, new AttributeSwapRestrictionListener(this, warzone));
             registerListener(listeners, new BlockPolicyListener(policyResolver, warzone));
+            registerListener(listeners, new CartCoverListener(queries, warzone, temporary, settings,
+                    policyResolver, admissions));
             registerListener(listeners,
                     new CobwebListener(queries, warzone, temporary, settings, policyResolver,
                             admissions));

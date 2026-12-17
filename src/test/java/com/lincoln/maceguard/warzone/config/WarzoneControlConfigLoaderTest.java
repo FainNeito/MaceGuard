@@ -27,6 +27,25 @@ class WarzoneControlConfigLoaderTest {
                 .stream().map(WarzoneControlConfig.Entry::kitId).toList());
     }
 
+    @Test void cartCoverRequiresAnExplicitEntranceReviewAndKeepsLegacyFilesValid() throws IOException {
+        YamlConfiguration yaml = defaultYaml();
+        yaml.set("cart-cover", null);
+        assertFalse(load(yaml.saveToString()).value().cartCover().enabled());
+        assertFalse(loadDefault().value().cartCover().enabled());
+        yaml.set("cart-cover.enabled", true);
+        assertFalse(load(yaml.saveToString()).valid());
+        yaml.set("cart-cover.entrance-region-ids", List.of("west-gate"));
+        var reviewed = load(yaml.saveToString());
+        assertTrue(reviewed.valid(), reviewed.errors().toString());
+        assertTrue(reviewed.value().cartCover().enabled());
+        assertEquals(List.of("west-gate"), reviewed.value().cartCover().entranceRegionIds());
+        for (var invalid : List.of(List.of("west-gate", "west-gate"), List.of("warzone"),
+                List.of("spawn"), List.of("market"), List.of("*"))) {
+            yaml.set("cart-cover.entrance-region-ids", invalid);
+            assertFalse(load(yaml.saveToString()).valid(), invalid.toString());
+        }
+    }
+
     @Test void waterLifetimeInheritsCobwebsUnlessOverridden() throws IOException {
         YamlConfiguration yaml = defaultYaml();
         yaml.set("cobwebs.clear-after", "37s");

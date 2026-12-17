@@ -63,6 +63,119 @@ class TemporaryBlockServiceTest {
         });
     }
 
+    private TemporaryBlock cover(WorldHarness world, int x, UUID owner) {
+        return new TemporaryBlock(world.uuid.toString(), x, 64, 1, "minecraft:stone", AIR_DATA,
+                30_000L, false, true, TemporaryBlock.Kind.CART_COVER, owner);
+    }
+
+    @Test void coverExpiresAtDeadlineWithoutOverwritingReplacementsOrDroppingItems() {
+        WorldHarness world = world();
+        var service = service("cover-expiry.json", Runnable::run, 20);
+        var owner = UUID.randomUUID();
+        var stone = world.block(1, 64, 1, Material.STONE, "minecraft:stone");
+        var removed = world.block(2, 64, 1, Material.STONE, "minecraft:stone");
+        var replaced = world.block(3, 64, 1, Material.STONE, "minecraft:stone");
+        for (int x = 1; x <= 3; x++) assertTrue(service.track(cover(world, x, owner)));
+        removed.set(Material.AIR, AIR_DATA);
+        replaced.set(Material.DIAMOND_BLOCK, "minecraft:diamond_block");
+        service.expireNow(29_999L);
+        assertEquals(3, service.coverCount(owner));
+        assertEquals(0, service.coverCount(UUID.randomUUID()));
+        assertEquals(Material.STONE, stone.material);
+        service.expireNow(30_000L);
+        assertEquals(0, service.count());
+        assertFalse(service.hasCartCover());
+        assertEquals(Material.AIR, stone.material);
+        assertEquals(Material.DIAMOND_BLOCK, replaced.material);
+        assertEquals(2L, service.terminalReasonCounts().get(
+                TemporaryBlockService.TerminalReason.CURRENT_BLOCK_DIFFERENT));
+        org.mockito.Mockito.verify(removed.block, org.mockito.Mockito.never())
+                .setBlockData(any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test void orphanReceiptRecoversAnOlderChunkSaveButNeverAChangedOrUnmarkedBlock() {
+        var world = world();
+        var stone = world.block(-17, 64, -19, Material.STONE, "minecraft:stone");
+        var chunk = stone.block.getChunk();
+        when(chunk.getWorld()).thenReturn(world.world);
+        when(world.world.getMaxHeight()).thenReturn(320);
+        when(chunk.getBlock(15, 64, 13)).thenReturn(stone.block);
+        CartCoverMarkers.sweep(chunk, ignored -> false);
+        org.mockito.Mockito.verify(stone.block, org.mockito.Mockito.never()).setType(Material.AIR, false);
+        assertTrue(CartCoverMarkers.mark(stone.block));
+        assertFalse(CartCoverMarkers.mark(stone.block));
+        CartCoverMarkers.sweep(chunk, ignored -> true);
+        assertTrue(CartCoverMarkers.owns(stone.block));
+        CartCoverMarkers.sweep(chunk, ignored -> false);
+        org.mockito.Mockito.verify(stone.block).setType(Material.AIR, false);
+        assertFalse(CartCoverMarkers.owns(stone.block));
+        assertTrue(CartCoverMarkers.mark(stone.block));
+        stone.set(Material.DIAMOND_BLOCK, "minecraft:diamond_block");
+        CartCoverMarkers.sweep(chunk, ignored -> false);
+        org.mockito.Mockito.verify(stone.block, org.mockito.Mockito.times(1)).setType(Material.AIR, false);
+        assertFalse(CartCoverMarkers.owns(stone.block));
+    }
+
+    @Test void coverRecoveryKeepsOwnerAndDefersWithoutLoadingChunksOrWorlds() throws Exception {
+        WorldHarness world = world();
+        var service = service("cover-recovery.json", Runnable::run, 20);
+        var owner = UUID.randomUUID();
+        var stone = world.block(32, 64, 1, Material.STONE, "minecraft:stone");
+        assertTrue(service.track(cover(world, 32, owner)));
+        world.setChunkLoaded(2, 0, false);
+        service.shutdown();
+        assertEquals(1, service.pendingClearCount());
+        worlds.remove(world.uuid);
+        var recovered = service("cover-recovery.json", Runnable::run, 20);
+        assertEquals(owner, recovered.coverAt(stone.block).coverOwner());
+        recovered.expireNow(31_000L);
+        assertEquals(1, recovered.pendingClearCount());
+        worlds.put(world.uuid, world);
+        recovered.expireNow(32_000L);
+        assertEquals(Material.STONE, stone.material);
+        world.setChunkLoaded(2, 0, true);
+        recovered.processAvailable(world.world, 2, 0, 32_001L);
+        assertEquals(Material.AIR, stone.material);
+        assertEquals(0, recovered.count());
+        assertTrue(new TemporaryBlockRepository(directory.resolve("cover-recovery.json")).load().isEmpty());
+    }
+
+    @Test void coverJournalSurvivesInterruptedAdmissionAndClearsOnlyOwnedStone() throws Exception {
+        WorldHarness world = world();
+        var stone = world.block(4, 64, 1, Material.STONE, "minecraft:stone");
+        var unrelated = world.block(5, 64, 1, Material.COBWEB, COBWEB_DATA);
+        var service = service("cover-wal.json", new QueuedExecutor(), 20);
+        var journalFile = new TemporaryBlockRepository(directory.resolve("admissions.json"));
+        var journal = new TemporaryBlockAdmissionJournal(journalFile, plugin.getLogger(), 5);
+        assertTrue(journal.track(service, cover(world, 4, UUID.randomUUID())));
+        assertTrue(journal.track(service, unrelated.block, AIR_DATA, 100_000L, true));
+        var primary = new TemporaryBlockRepository(directory.resolve("cover-wal.json"));
+        assertTrue(primary.load().isEmpty());
+        assertEquals(2, TemporaryBlockAdmissionJournal.recoverIntoPrimary(primary, journalFile));
+        var recovered = service("cover-wal.json", Runnable::run, 20);
+        assertEquals(Material.AIR, stone.material);
+        assertEquals(Material.COBWEB, unrelated.material);
+        assertEquals(1, recovered.count());
+    }
+
+    @Test void breakOrLatePlacementVetoFreesOnlyTheActualMissingCover() {
+        WorldHarness world = world();
+        var service = service("cover-break.json", Runnable::run, 20);
+        var stone = world.block(4, 64, 1, Material.STONE, "minecraft:stone");
+        var first = cover(world, 4, UUID.randomUUID());
+        assertTrue(service.track(first));
+        service.reconcileCoverNextTick(first);
+        assertEquals(1, service.count());
+        stone.set(Material.AIR, AIR_DATA);
+        service.reconcileCoverNextTick(first);
+        assertEquals(0, service.count());
+        var newer = cover(world, 4, UUID.randomUUID());
+        stone.set(Material.STONE, "minecraft:stone");
+        assertTrue(service.track(newer));
+        service.reconcileCoverNextTick(first);
+        assertEquals(newer, service.coverAt(stone.block));
+    }
+
     @Test
     void rapidPlacementTracksExactlyOneEntryPerCoordinate() throws Exception {
         WorldHarness world = world();
@@ -576,6 +689,20 @@ class TemporaryBlockServiceTest {
                           Material material, String data) {
             this.material = material;
             this.data = data;
+            if (material == Material.STONE) {
+                var chunk = mock(org.bukkit.Chunk.class);
+                var container = mock(org.bukkit.persistence.PersistentDataContainer.class);
+                var markers = new java.util.concurrent.atomic.AtomicReference<int[]>();
+                var type = org.bukkit.persistence.PersistentDataType.INTEGER_ARRAY;
+                when(block.getChunk()).thenReturn(chunk);
+                when(chunk.getPersistentDataContainer()).thenReturn(container);
+                when(container.get(any(), eq(type))).thenAnswer(i -> markers.get());
+                when(container.getOrDefault(any(), eq(type), any())).thenAnswer(i ->
+                        markers.get() == null ? i.getArgument(2) : markers.get());
+                doAnswer(i -> { markers.set(i.getArgument(2)); return null; })
+                        .when(container).set(any(), eq(type), any());
+                doAnswer(i -> { markers.set(null); return null; }).when(container).remove(any());
+            }
             when(block.getWorld()).thenReturn(testWorld.world);
             when(block.getX()).thenReturn(x);
             when(block.getY()).thenReturn(y);

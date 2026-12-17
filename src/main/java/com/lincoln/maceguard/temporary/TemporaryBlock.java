@@ -1,14 +1,29 @@
 package com.lincoln.maceguard.temporary;
 
 import java.util.Locale;
+import java.util.UUID;
 
 public record TemporaryBlock(String worldUuid, int x, int y, int z, String expectedBlockData,
                              String originalBlockData, long expiresAt, boolean pendingClear,
-                             boolean warzoneOwned, Kind kind) {
+                             boolean warzoneOwned, Kind kind, UUID coverOwner) {
     public enum Kind {
         COBWEB,
         CART_RAIL,
-        WARZONE_WATER
+        WARZONE_WATER,
+        CART_COVER
+    }
+
+    public TemporaryBlock(String worldUuid, int x, int y, int z, String expectedBlockData,
+                          String originalBlockData, long expiresAt, boolean pendingClear,
+                          boolean warzoneOwned, Kind kind) {
+        this(worldUuid, x, y, z, expectedBlockData, originalBlockData, expiresAt, pendingClear,
+                warzoneOwned, kind, null);
+    }
+
+    // Never infer cover ownership from ordinary map stone or a malformed recovery record.
+    public boolean cartCover() {
+        return kind == Kind.CART_COVER && warzoneOwned && coverOwner != null
+                && "minecraft:air".equals(originalBlockData) && "minecraft:stone".equals(expectedBlockData);
     }
 
     /** Backward-compatible constructor for existing callers. */
@@ -27,12 +42,12 @@ public record TemporaryBlock(String worldUuid, int x, int y, int z, String expec
 
     public TemporaryBlock withPendingClear() {
         return pendingClear ? this : new TemporaryBlock(worldUuid, x, y, z, expectedBlockData,
-                originalBlockData, expiresAt, true, warzoneOwned, kind);
+                originalBlockData, expiresAt, true, warzoneOwned, kind, coverOwner);
     }
 
     public TemporaryBlock withOriginalBlockData(String original) {
         return new TemporaryBlock(worldUuid, x, y, z, expectedBlockData, original,
-                expiresAt, pendingClear, warzoneOwned, kind);
+                expiresAt, pendingClear, warzoneOwned, kind, coverOwner);
     }
 
     String storageKey() {

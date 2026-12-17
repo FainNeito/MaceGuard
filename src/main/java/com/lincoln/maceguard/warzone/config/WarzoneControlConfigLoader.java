@@ -33,7 +33,7 @@ public final class WarzoneControlConfigLoader {
         List<String> errors = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         keys(root, "<root>", Set.of("config-version", "enabled", "region", "rotation", "messages",
-                "combat", "cobwebs", "restriction-targets", "modifiers", "conflict-groups", "kits", "gui"), errors);
+                "combat", "cobwebs", "restriction-targets", "modifiers", "conflict-groups", "kits", "gui", "cart-cover"), errors);
         int version = integer(root.get("config-version"), "config-version", errors, -1);
         if (version != WarzoneControlConfig.VERSION)
             errors.add("config-version must be " + WarzoneControlConfig.VERSION + ".");
@@ -75,12 +75,27 @@ public final class WarzoneControlConfigLoader {
         WarzoneControlConfig.Gui gui = parseGui(
                 map(root.getOrDefault("gui", Map.of()), "gui", errors), errors);
 
+        var cover = map(root.getOrDefault("cart-cover", Map.of()), "cart-cover", errors);
+        keys(cover, "cart-cover", Set.of("enabled", "entrance-region-ids"), errors);
+        boolean enabled = bool(cover.getOrDefault("enabled", Boolean.FALSE),
+                "cart-cover.enabled", errors, false);
+        var entrances = idList(cover.getOrDefault("entrance-region-ids", List.of()),
+                "cart-cover.entrance-region-ids", errors);
+        if ((enabled && entrances.isEmpty()) || entrances.size() > 32
+                || new LinkedHashSet<>(entrances).size() != entrances.size())
+            errors.add("cart-cover.entrance-region-ids must name 1-32 distinct entrances when enabled.");
+
         if (gameplay != null) {
+            for (String id : entrances) {
+                if (id.equals(gameplay.region().id()) || gameplay.region().excludedRegionIds().contains(id))
+                    errors.add("cart-cover.entrance-region-ids requires dedicated entrance regions, not " + id + ".");
+            }
             validateKits(gameplay, kits, errors);
             validateSchedule(gameplay, kits, schedule, errors);
         }
         if (!errors.isEmpty()) return new ValidationResult<>(null, List.copyOf(errors), List.copyOf(warnings));
-        return new ValidationResult<>(new WarzoneControlConfig(version, gameplay, kits, schedule, gui),
+        return new ValidationResult<>(new WarzoneControlConfig(version, gameplay, kits, schedule, gui,
+                new WarzoneControlConfig.CartCover(enabled, entrances)),
                 List.of(), List.copyOf(warnings));
     }
 

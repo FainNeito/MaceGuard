@@ -42,3 +42,9 @@ Vanilla clients accept only preset boss-bar fill colors; `#EE4B00` is the title 
 - **MG-WZ-MACE-SPEARS:** While the bundled Mace kit is active, the existing whole-spear denial shall block spear damage at any reach and suppress Spear Lunge. The bundled Spear Mace kit retains spear use. Existing stock Lunge-only Mace kits shall pick up the whole-spear rule when that modifier is enabled and available.
 
 - **MG-WZ-WATER-LIFETIME:** When a player creates a tracked water source through COBWEBS, MaceGuard shall expire it independently of the rotation. The lifetime defaults to `cobwebs.clear-after` and can be overridden by `cobwebs.water-clear-after`. Map water remains outside this cleanup.
+
+## MG-CART-COVER
+
+- **01:** While the enabled, named Cart kit with CARTS is active, an ordinary Survival player shall be able to spend one stone to cover an AIR cell in the reviewed Warzone interior. No other kit or custom modifier set shall inherit this exception.
+- **02:** A player's UUID shall own at most four outstanding placements. A rejected attempt shall not spend or refund an item. Any eligible opponent may mine tracked cover, without drops or experience. Map stone is never a grant target.
+- **03:** Cover shall expire after 30 seconds or clear when Cart ends. Restart, storage failure, unloaded worlds/chunks, adjacent attachments, vulnerable ground, pistons and explosions must not leave free resources, permanent structures or writes over changed terrain.

@@ -1,5 +1,7 @@
 package com.lincoln.maceguard.warzone.config;
 
+import com.lincoln.maceguard.warzone.rotation.ActiveSelection;
+import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
 import org.bukkit.Material;
 
 import java.time.DayOfWeek;
@@ -16,12 +18,30 @@ public record WarzoneControlConfig(
         WarzoneConfig gameplay,
         Map<String, Kit> kits,
         Schedule schedule,
-        Gui gui
+        Gui gui,
+        CartCover cartCover
 ) {
     public static final int VERSION = 7;
 
     public WarzoneControlConfig {
         kits = Map.copyOf(kits);
+    }
+
+    public WarzoneControlConfig(int version, WarzoneConfig gameplay, Map<String, Kit> kits,
+                                Schedule schedule, Gui gui) {
+        this(version, gameplay, kits, schedule, gui, new CartCover(false, List.of()));
+    }
+
+    public record CartCover(boolean enabled, List<String> entranceRegionIds) {
+        public CartCover {
+            entranceRegionIds = List.copyOf(entranceRegionIds);
+        }
+
+        public boolean active(ActiveSelection selection) {
+            return enabled && !entranceRegionIds.isEmpty() && selection != null
+                    && selection.sourceType() == SelectionSourceType.KIT
+                    && "cart".equals(selection.sourceId()) && selection.activeSet().cartsAllowed();
+        }
     }
 
     public record Kit(
