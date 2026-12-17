@@ -8,7 +8,11 @@ import org.bukkit.block.data.BlockData;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFromToEvent;
+import org.bukkit.event.block.BlockIgniteEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.Material;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -31,6 +35,7 @@ import java.util.function.Predicate;
 
 public final class TemporaryBlockService implements Listener {
     private static final int TRACE_LIMIT = 64;
+    static final int MAX_CART_FIRE = 64;
     private static final int EMERGENCY_SCAN_LIMIT = 256;
     private static final int EMERGENCY_CHUNKS_PER_PASS = 2;
     private static final int EMERGENCY_ENTRIES_PER_PASS = 64;
@@ -46,6 +51,7 @@ public final class TemporaryBlockService implements Listener {
     private final Function<String, BlockData> blockDataFactory;
     private final Map<String, TemporaryBlock> tracked = new LinkedHashMap<>();
     private final Map<UUID, Integer> coverCounts = new java.util.HashMap<>();
+    private int cartFireCount;
     private final EnumMap<TerminalReason, Long> terminalReasons =
             new EnumMap<>(TerminalReason.class);
     private final Deque<TraceEvent> traceEvents = new ArrayDeque<>(TRACE_LIMIT);
@@ -101,12 +107,13 @@ public final class TemporaryBlockService implements Listener {
         for (TerminalReason reason : TerminalReason.values()) terminalReasons.put(reason, 0L);
         loadPrimaryState();
         loadEmergencyState();
-        tracked.values().forEach(this::indexCover);
-        clearCartCover(); // A previous runtime never lends its cover to a new session.
+        tracked.values().forEach(this::indexCartArtifact);
+        clearCartCover(); // A previous runtime never lends its artifacts to a new session.
+        clearCartFire();
         if (startTicker) {
             start();
             for (World world : plugin.getServer().getWorlds()) {
-                for (var chunk : world.getLoadedChunks()) sweepCartCover(chunk);
+                for (var chunk : world.getLoadedChunks()) sweepCartArtifacts(chunk);
             }
         }
     }
@@ -156,8 +163,13 @@ public final class TemporaryBlockService implements Listener {
             World world = world(entry);
             if (!entry.cartCover() || world == null || !world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4)
                     || !CartCoverMarkers.mark(world.getBlockAt(entry.x(), entry.y(), entry.z()))) return false;
-            indexCover(entry);
+        } else if (entry.isKind(TemporaryBlock.Kind.CART_FIRE)) {
+            World world = world(entry);
+            if (!entry.cartFire() || cartFireCount >= MAX_CART_FIRE || world == null
+                    || !world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4)
+                    || !CartCoverMarkers.markFire(world.getBlockAt(entry.x(), entry.y(), entry.z()))) return false;
         }
+        indexCartArtifact(entry);
         tracked.put(key, entry);
         CompletableFuture<Void> persisted = persist();
         if (persisted.isCompletedExceptionally()) {
@@ -169,16 +181,21 @@ public final class TemporaryBlockService implements Listener {
 
     public int count() { return tracked.size(); }
 
-    private void indexCover(TemporaryBlock entry) {
+    private void indexCartArtifact(TemporaryBlock entry) {
         if (entry.cartCover()) coverCounts.merge(entry.coverOwner(), 1, Integer::sum);
+        if (entry.cartFire()) cartFireCount++;
     }
 
-    private void forgetCover(TemporaryBlock entry) {
-        if (!entry.cartCover()) return;
-        coverCounts.computeIfPresent(entry.coverOwner(), (owner, count) -> count <= 1 ? null : count - 1);
+    private void forgetCartArtifact(TemporaryBlock entry) {
+        if (entry.cartCover())
+            coverCounts.computeIfPresent(entry.coverOwner(), (owner, count) -> count <= 1 ? null : count - 1);
+        else if (entry.cartFire()) cartFireCount--;
+        else return;
         World world = world(entry);
-        if (world != null && world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4))
-            CartCoverMarkers.forget(world.getBlockAt(entry.x(), entry.y(), entry.z()));
+        if (world == null || !world.isChunkLoaded(entry.x() >> 4, entry.z() >> 4)) return;
+        Block block = world.getBlockAt(entry.x(), entry.y(), entry.z());
+        if (entry.cartCover()) CartCoverMarkers.forget(block);
+        else CartCoverMarkers.forgetFire(block);
     }
 
     boolean hasCartCover() { return !coverCounts.isEmpty(); }
@@ -188,15 +205,43 @@ public final class TemporaryBlockService implements Listener {
         if (hasCartCover()) clearMatching(TemporaryBlock::cartCover);
     }
 
+    public void clearCartFire() {
+        if (cartFireCount > 0) clearMatching(TemporaryBlock::cartFire);
+    }
+
+    public boolean acceptingNewCartFire() {
+        return cartFireCount < MAX_CART_FIRE && tracked.size() < maxTracked
+                && acceptingNewTemporaryBlocks();
+    }
+
+    public boolean ownsCartFire(Block block) {
+        return fireAt(block) != null && block.getType() == Material.FIRE
+                && CartCoverMarkers.ownsFire(block);
+    }
+
+    private TemporaryBlock fireAt(Block block) {
+        if (cartFireCount == 0) return null;
+        TemporaryBlock entry = tracked.get(cartPositionKey(block));
+        return entry != null && entry.cartFire() ? entry : null;
+    }
+
+    private static String cartPositionKey(Block block) {
+        return block.getWorld().getUID() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
+    }
+
     TemporaryBlock coverAt(Block block) {
         if (!hasCartCover()) return null;
-        TemporaryBlock entry = tracked.get(block.getWorld().getUID() + ":" + block.getX() + ":"
-                + block.getY() + ":" + block.getZ());
+        TemporaryBlock entry = tracked.get(cartPositionKey(block));
         return entry != null && entry.cartCover() && CartCoverMarkers.owns(block) ? entry : null;
     }
 
     /** Reconcile after Bukkit has committed a break or rolled a vetoed placement back. */
     void reconcileCoverNextTick(TemporaryBlock entry) {
+        reconcileCartArtifactNextTick(entry);
+    }
+
+    /** Snapshot before scheduling, so a later legitimate ignition cannot lose its own receipt. */
+    void reconcileCartArtifactNextTick(TemporaryBlock entry) {
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             if (shuttingDown || tracked.get(entry.storageKey()) != entry) return;
             World world = world(entry);
@@ -206,11 +251,59 @@ public final class TemporaryBlockService implements Listener {
         });
     }
 
+    /**
+     * A new event's pre-state can prove the old flame was gone even if its disappearance
+     * and the replacement both happened before our next tick.
+     */
+    public void retireStaleCartFire(Block block, Material observedBefore) {
+        if (observedBefore == Material.FIRE) return;
+        var entry = fireAt(block);
+        if (entry != null) {
+            // Revoke ownership even when persistence recovery temporarily retains the old entry.
+            CartCoverMarkers.forgetFire(block);
+            discardMatching(candidate -> candidate.equals(entry));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void observeCartFireIgnition(BlockIgniteEvent event) {
+        Block block = event.getBlock();
+        retireStaleCartFire(block, block.getType());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void observeCartFireSpread(BlockSpreadEvent event) {
+        if (event.getNewState().getType() != Material.FIRE) return;
+        Block block = event.getBlock();
+        retireStaleCartFire(block, block.getType());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void observeCartFireFade(BlockFadeEvent event) {
+        if (event.getNewState().getType() == Material.FIRE) return;
+        TemporaryBlock entry = fireAt(event.getBlock());
+        if (entry != null) reconcileCartArtifactNextTick(entry);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void observeCartFireReplacement(BlockPlaceEvent event) {
+        Block block = event.getBlockPlaced();
+        if (block.getType() != Material.FIRE) {
+            TemporaryBlock entry = fireAt(block);
+            if (entry != null) reconcileCartArtifactNextTick(entry);
+        }
+    }
+
     /** Forget a tracked Warzone web only after water actually replaced it. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onWaterFlow(BlockFromToEvent event) {
         if (event.isCancelled() || event.getBlock().getType() != Material.WATER) return;
         Block target = event.getToBlock();
+        if (target.getType() == Material.FIRE) {
+            TemporaryBlock entry = fireAt(target);
+            if (entry != null) reconcileCartArtifactNextTick(entry);
+            return;
+        }
         if (target.getType() != Material.COBWEB) return;
         String worldId = target.getWorld().getUID().toString();
         TemporaryBlock previous = tracked.values().stream().filter(entry -> entry.warzoneOwned()
@@ -293,6 +386,7 @@ public final class TemporaryBlockService implements Listener {
 
     public void shutdown() {
         clearCartCover();
+        clearCartFire();
         shuttingDown = true;
         if (ticker != null) ticker.cancel();
         if (persistenceHealthy && !emergencyRecoveryPending()) {
@@ -449,13 +543,14 @@ public final class TemporaryBlockService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkLoad(ChunkLoadEvent event) {
-        sweepCartCover(event.getChunk());
+        sweepCartArtifacts(event.getChunk());
         processAvailable(event.getWorld(), event.getChunk().getX(), event.getChunk().getZ(),
                 System.currentTimeMillis());
     }
 
-    private void sweepCartCover(org.bukkit.Chunk chunk) {
+    private void sweepCartArtifacts(org.bukkit.Chunk chunk) {
         CartCoverMarkers.sweep(chunk, block -> coverAt(block) != null);
+        CartCoverMarkers.sweepFire(chunk, this::ownsCartFire);
     }
 
     private void start() {
@@ -561,6 +656,8 @@ public final class TemporaryBlockService implements Listener {
     private boolean matchesManagedBlock(Block block, TemporaryBlock entry) {
         if (entry.isKind(TemporaryBlock.Kind.CART_COVER))
             return entry.cartCover() && block.getType() == Material.STONE && CartCoverMarkers.owns(block);
+        if (entry.isKind(TemporaryBlock.Kind.CART_FIRE))
+            return entry.cartFire() && block.getType() == Material.FIRE && CartCoverMarkers.ownsFire(block);
         if (entry.isKind(TemporaryBlock.Kind.WARZONE_WATER))
             return isWaterSource(block.getBlockData());
         return matchesRecordedData(block, entry.expectedBlockData(), true);
@@ -908,7 +1005,7 @@ public final class TemporaryBlockService implements Listener {
     private void removeRecoveryEntry(String key, TemporaryBlock entry, RestoreOutcome outcome) {
         recordTrace(entry, outcome.reason().name(), outcome.observedCurrentBlockData());
         tracked.remove(key);
-        forgetCover(entry);
+        forgetCartArtifact(entry);
         terminalReasons.merge(outcome.reason(), 1L, Long::sum);
     }
 
@@ -964,7 +1061,7 @@ private String recoveryEntryNoun(int pending) {
                         TerminalReason reason, String observedCurrentBlockData) {
         recordTrace(entry, reason.name(), observedCurrentBlockData);
         iterator.remove();
-        forgetCover(entry);
+        forgetCartArtifact(entry);
         terminalReasons.merge(reason, 1L, Long::sum);
         removeFromEmergencyRecovery(entry);
     }

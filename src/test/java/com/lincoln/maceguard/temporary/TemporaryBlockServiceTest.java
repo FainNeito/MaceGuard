@@ -68,6 +68,114 @@ class TemporaryBlockServiceTest {
                 30_000L, false, true, TemporaryBlock.Kind.CART_COVER, owner);
     }
 
+    private TemporaryBlock fire(WorldHarness world, int x) {
+        return new TemporaryBlock(world.uuid.toString(), x, 64, 1, TemporaryBlock.CART_FIRE_RECEIPT,
+                AIR_DATA, 30_000L, false, true, TemporaryBlock.Kind.CART_FIRE);
+    }
+
+    @Test void agedOwnedFireExpiresButMapFlamesAndReplacementsDoNot() {
+        WorldHarness world = world();
+        var service = service("fire-expiry.json", Runnable::run, 20);
+        var owned = world.block(1, 64, 1, Material.FIRE, "minecraft:fire[age=0]");
+        var map = world.block(2, 64, 1, Material.FIRE, "minecraft:fire[age=0]");
+        var gone = world.block(3, 64, 1, Material.FIRE, "minecraft:fire[age=0]");
+        var replaced = world.block(4, 64, 1, Material.FIRE, "minecraft:fire[age=0]");
+        for (int x : List.of(1, 3, 4)) assertTrue(service.track(fire(world, x)));
+        owned.set(Material.FIRE, "minecraft:fire[age=15,east=true]");
+        gone.set(Material.AIR, AIR_DATA);
+        replaced.set(Material.SOUL_FIRE, "minecraft:soul_fire");
+        service.expireNow(29_999L);
+        assertEquals(Material.FIRE, owned.material);
+        assertTrue(service.ownsCartFire(owned.block));
+        assertFalse(service.ownsCartFire(map.block));
+        service.expireNow(30_000L);
+        assertEquals(Material.AIR, owned.material);
+        assertEquals(Material.FIRE, map.material);
+        assertEquals(Material.SOUL_FIRE, replaced.material);
+        org.mockito.Mockito.verify(gone.block, org.mockito.Mockito.never())
+                .setBlockData(any(), org.mockito.ArgumentMatchers.anyBoolean());
+        assertEquals(0, service.count());
+    }
+
+    @Test void previousFlameCannotClaimAnUnrelatedNewIgnitionAtTheSameSpot() {
+        var world = world();
+        var service = service("fire-reignition.json", Runnable::run, 20);
+        var flame = world.block(1, 64, 1, Material.FIRE, "minecraft:fire[age=0]");
+        assertTrue(service.track(fire(world, 1)));
+        // The current pre-ignition state is real evidence of an intervening removal.
+        flame.set(Material.AIR, AIR_DATA);
+        var ignite = mock(org.bukkit.event.block.BlockIgniteEvent.class);
+        when(ignite.getBlock()).thenReturn(flame.block);
+        service.observeCartFireIgnition(ignite);
+        flame.set(Material.FIRE, "minecraft:fire[age=0]");
+        service.clearCartFire();
+        assertFalse(CartCoverMarkers.ownsFire(flame.block));
+        assertEquals(0, service.count());
+        assertEquals(Material.FIRE, flame.material);
+    }
+
+    @Test void fireRecoveryFromAdmissionDoesNotLoadChunksAndKeepsLegacyRecords() throws Exception {
+        var world = world();
+        var initial = service("fire-primary.json", new QueuedExecutor(), 20);
+        var flame = world.block(32, 64, 1, Material.FIRE, "minecraft:fire[age=2]");
+        var web = world.block(1, 64, 1, Material.COBWEB, COBWEB_DATA);
+        var journalFile = new TemporaryBlockRepository(directory.resolve("fire-wal.json"));
+        var journal = new TemporaryBlockAdmissionJournal(journalFile, plugin.getLogger(), 5);
+        assertTrue(journal.trackCartFire(initial, flame.block, 30_000L));
+        assertTrue(journal.track(initial, web.block, AIR_DATA, Long.MAX_VALUE, true));
+        var primary = new TemporaryBlockRepository(directory.resolve("fire-primary.json"));
+        assertTrue(primary.load().isEmpty());
+        assertEquals(2, TemporaryBlockAdmissionJournal.recoverIntoPrimary(primary, journalFile));
+        world.setChunkLoaded(2, 0, false);
+        var recovered = service("fire-primary.json", Runnable::run, 20);
+        recovered.expireNow(30_002L);
+        assertEquals(1, recovered.pendingClearCount());
+        assertEquals(Material.FIRE, flame.material);
+        world.setChunkLoaded(2, 0, true);
+        recovered.processAvailable(world.world, 2, 0, 30_003L);
+        assertEquals(Material.AIR, flame.material);
+        assertEquals(Material.COBWEB, web.material);
+        assertEquals(1, recovered.count());
+        assertTrue(primary.load().values().stream().allMatch(e -> e.isKind(TemporaryBlock.Kind.COBWEB)));
+    }
+
+    @Test void savedOrphanFireReceiptNeverRemovesUnmarkedFireOrDifferentMaterial() {
+        var world = world();
+        var flame = world.block(-17, 64, -19, Material.FIRE, "minecraft:fire[age=4]");
+        var chunk = flame.block.getChunk();
+        when(chunk.getWorld()).thenReturn(world.world);
+        when(world.world.getMaxHeight()).thenReturn(320);
+        when(chunk.getBlock(15, 64, 13)).thenReturn(flame.block);
+        CartCoverMarkers.sweepFire(chunk, ignored -> false);
+        org.mockito.Mockito.verify(flame.block, org.mockito.Mockito.never()).setType(Material.AIR, false);
+        assertTrue(CartCoverMarkers.markFire(flame.block));
+        CartCoverMarkers.sweepFire(chunk, ignored -> true);
+        assertTrue(CartCoverMarkers.ownsFire(flame.block));
+        CartCoverMarkers.sweepFire(chunk, ignored -> false);
+        org.mockito.Mockito.verify(flame.block).setType(Material.AIR, false);
+        assertFalse(CartCoverMarkers.ownsFire(flame.block));
+        assertTrue(CartCoverMarkers.markFire(flame.block));
+        flame.set(Material.STONE, "minecraft:stone");
+        CartCoverMarkers.sweepFire(chunk, ignored -> false);
+        org.mockito.Mockito.verify(flame.block, org.mockito.Mockito.times(1)).setType(Material.AIR, false);
+        assertFalse(CartCoverMarkers.ownsFire(flame.block));
+    }
+
+    @Test void fireCapDoesNotConsumeAnotherKindsTrackingCapacityOrPersistMissedFire() {
+        var world = world();
+        var service = service("fire-cap.json", Runnable::run, 100);
+        for (int x = 0; x <= TemporaryBlockService.MAX_CART_FIRE; x++) {
+            world.block(x, 64, 1, Material.FIRE, "minecraft:fire[age=0]");
+            assertEquals(x < TemporaryBlockService.MAX_CART_FIRE, service.track(fire(world, x)));
+        }
+        assertFalse(service.acceptingNewCartFire());
+        var web = world.block(100, 64, 1, Material.COBWEB, COBWEB_DATA);
+        assertTrue(service.track(web.block, AIR_DATA, Long.MAX_VALUE, true));
+        service.clearCartFire();
+        assertTrue(service.acceptingNewCartFire());
+        assertEquals(1, service.count());
+    }
+
     @Test void coverExpiresAtDeadlineWithoutOverwritingReplacementsOrDroppingItems() {
         WorldHarness world = world();
         var service = service("cover-expiry.json", Runnable::run, 20);
@@ -689,7 +797,7 @@ class TemporaryBlockServiceTest {
                           Material material, String data) {
             this.material = material;
             this.data = data;
-            if (material == Material.STONE) {
+            if (material == Material.STONE || material == Material.FIRE) {
                 var chunk = mock(org.bukkit.Chunk.class);
                 var container = mock(org.bukkit.persistence.PersistentDataContainer.class);
                 var markers = new java.util.concurrent.atomic.AtomicReference<int[]>();

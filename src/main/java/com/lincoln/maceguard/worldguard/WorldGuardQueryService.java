@@ -6,15 +6,19 @@ import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
+import com.sk89q.worldguard.bukkit.util.InteropUtils;
+import com.sk89q.worldguard.bukkit.util.Materials;
 import com.sk89q.worldguard.protection.flags.Flags;
 import com.sk89q.worldguard.protection.flags.StateFlag;
 import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import com.sk89q.worldguard.protection.regions.RegionQuery;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -102,6 +106,50 @@ public final class WorldGuardQueryService {
 
     public boolean lighterAllowed(Location location, Player player) {
         return testBuild(location, player, Flags.LIGHTER);
+    }
+
+    public boolean cartFlintPlayerBypasses(Location location, Player player) {
+        if (location.getWorld() == null) return false;
+        var platform = WorldGuard.getInstance().getPlatform();
+        var config = platform.getGlobalStateManager().get(BukkitAdapter.adapt(location.getWorld()));
+        var actor = WorldGuardPlugin.inst().wrapPlayer(player);
+        return !config.useRegions || (config.fakePlayerBuildOverride && InteropUtils.isFakePlayer(player))
+                || platform.getSessionManager().hasBypass(actor, actor.getWorld());
+    }
+
+    /** Matches WorldGuard's player-caused FIRE delegates, not the normal rail/block-place check. */
+    public boolean cartFlintPlacementNativelyAllowed(Location location, Player player,
+                                                     List<StateFlag> relevantFlags) {
+        return testFlintAction(location, player, relevantFlags, Flags.BLOCK_PLACE, Flags.LIGHTER);
+    }
+
+    /** Additional flags belong to the delegate's caller; Cart does not reopen their explicit deny. */
+    public boolean cartFlintDelegateFlagsDenied(Location location, Player player, List<StateFlag> extras) {
+        return !extras.isEmpty() && location.getWorld() != null
+                && query().queryState(BukkitAdapter.adapt(location), WorldGuardPlugin.inst().wrapPlayer(player),
+                        extras.toArray(StateFlag[]::new)) == StateFlag.State.DENY;
+    }
+
+    /** WorldGuard's block-use branches for a plain-flint support (TNT is excluded by the caller). */
+    public boolean cartFlintSupportNativelyAllowed(Location location, Material material, Player player,
+                                                   List<StateFlag> relevantFlags) {
+        if (Materials.isConsideredBuildingIfUsed(material)) return testFlintAction(location, player, relevantFlags);
+        if (Materials.isInventoryBlock(material)) return testFlintAction(location, player, relevantFlags, Flags.CHEST_ACCESS);
+        if (Materials.isAnvil(material)) return testFlintAction(location, player, relevantFlags, Flags.USE_ANVIL);
+        if (Materials.isBed(material)) return testFlintAction(location, player, relevantFlags, Flags.INTERACT, Flags.SLEEP);
+        if (material == Material.RESPAWN_ANCHOR)
+            return testFlintAction(location, player, relevantFlags, Flags.INTERACT, Flags.RESPAWN_ANCHORS);
+        if (Materials.isUseFlagApplicable(material))
+            return testFlintAction(location, player, relevantFlags, Flags.INTERACT, Flags.USE);
+        return testFlintAction(location, player, relevantFlags, Flags.INTERACT);
+    }
+
+    private boolean testFlintAction(Location location, Player player, List<StateFlag> relevantFlags,
+                                    StateFlag... actionFlags) {
+        if (cartFlintPlayerBypasses(location, player)) return true;
+        var flagsToTest = new ArrayList<>(relevantFlags);
+        flagsToTest.addAll(List.of(actionFlags));
+        return testBuild(location, player, flagsToTest.toArray(StateFlag[]::new));
     }
 
     /** The Cart ignition exception is never an override for a second region or an emergency stop. */

@@ -66,6 +66,17 @@ public final class TemporaryBlockAdmissionJournal {
         return track(service, entry, () -> service.track(block, originalData, expiresAt, warzoneOwned));
     }
 
+    /** Admit only the single plain fire cell confirmed by the final Cart placement handler. */
+    public boolean trackCartFire(TemporaryBlockService service, Block block, long expiresAt) {
+        if (!service.acceptingNewCartFire()) return false;
+        TemporaryBlock entry = new TemporaryBlock(block.getWorld().getUID().toString(),
+                block.getX(), block.getY(), block.getZ(), TemporaryBlock.CART_FIRE_RECEIPT,
+                "minecraft:air", expiresAt, false, true, TemporaryBlock.Kind.CART_FIRE);
+        if (!track(service, entry)) return false;
+        service.reconcileCartArtifactNextTick(entry);
+        return true;
+    }
+
     boolean track(TemporaryBlockService service, TemporaryBlock entry) {
         return track(service, entry, () -> service.track(entry));
     }

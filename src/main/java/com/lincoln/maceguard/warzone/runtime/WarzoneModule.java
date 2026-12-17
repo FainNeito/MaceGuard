@@ -13,6 +13,7 @@ import com.lincoln.maceguard.warzone.config.WarzoneMessagesLoader;
 import com.lincoln.maceguard.warzone.integration.PlaceholderHookFactory;
 import com.lincoln.maceguard.warzone.integration.WarzonePlaceholderHook;
 import com.lincoln.maceguard.warzone.restriction.RestrictionDecision;
+import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
 import com.lincoln.maceguard.warzone.rotation.WarzoneStateStore;
 import com.lincoln.maceguard.worldguard.WorldGuardQueryService;
 import org.bukkit.Location;
@@ -44,6 +45,7 @@ public final class WarzoneModule {
     private BukkitTask cartCleanupTask;
     private boolean cartsPreviouslyActive;
     private boolean coverPreviouslyActive;
+    private boolean firePreviouslyActive;
 
     public WarzoneModule(JavaPlugin plugin, TemporaryBlockService temporaryBlocks, Executor io) {
         this(plugin, temporaryBlocks, io, Clock.systemUTC(), null, null, null);
@@ -170,6 +172,7 @@ public final class WarzoneModule {
     public void activateReloadCandidate() {
         completeReloadStateHandoff();
         temporaryBlocks.clearCartCover();
+        temporaryBlocks.clearCartFire();
         if (runtime != null) runtime.activatePendingCobwebRecovery();
         bindCommand();
         try { registerPlaceholder(); }
@@ -231,6 +234,7 @@ public final class WarzoneModule {
         Objects.requireNonNull(cleanup, "cleanup");
         if (cartCleanupTask != null) cartCleanupTask.cancel();
         coverPreviouslyActive = cartCoverActive();
+        firePreviouslyActive = cartFireActive();
         cartsPreviouslyActive = runtime != null && runtime.rotations().active().cartsAllowed();
         cartCleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             boolean active = runtime != null && runtime.rotations().active().cartsAllowed();
@@ -239,6 +243,9 @@ public final class WarzoneModule {
             boolean coverActive = cartCoverActive();
             if (coverPreviouslyActive && !coverActive) temporaryBlocks.clearCartCover();
             coverPreviouslyActive = coverActive;
+            boolean fireActive = cartFireActive();
+            if (firePreviouslyActive && !fireActive) temporaryBlocks.clearCartFire();
+            firePreviouslyActive = fireActive;
         }, 1L, 1L);
     }
 
@@ -246,6 +253,14 @@ public final class WarzoneModule {
     public boolean cartCoverActive() {
         return runtime != null && runtime.gameplayScopeActive()
                 && runtime.controlConfig().cartCover().active(runtime.rotations().activeSelection());
+    }
+
+    /** Scope loss and custom overrides both end the named Cart fire allowance. */
+    public boolean cartFireActive() {
+        if (runtime == null || !runtime.gameplayScopeActive()) return false;
+        var selected = runtime.rotations().activeSelection();
+        return selected != null && selected.sourceType() == SelectionSourceType.KIT
+                && "cart".equals(selected.sourceId()) && selected.activeSet().cartsAllowed();
     }
 
     public void reload(CommandSender sender) {
@@ -316,6 +331,7 @@ public final class WarzoneModule {
         }
         replacement.activatePendingCobwebRecovery();
         temporaryBlocks.clearCartCover();
+        temporaryBlocks.clearCartFire();
         replacement.reconcileVisualCooldowns();
     }
 
