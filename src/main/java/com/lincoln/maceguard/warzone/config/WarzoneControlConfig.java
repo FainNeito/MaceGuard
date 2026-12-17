@@ -32,15 +32,47 @@ public record WarzoneControlConfig(
         this(version, gameplay, kits, schedule, gui, new CartCover(false, List.of()));
     }
 
-    public record CartCover(boolean enabled, List<String> entranceRegionIds) {
+    public record CartCover(boolean enabled, List<String> entranceRegionIds, List<EntranceCuboid> entranceCuboids) {
         public CartCover {
             entranceRegionIds = List.copyOf(entranceRegionIds);
+            entranceCuboids = List.copyOf(entranceCuboids);
+        }
+
+        public CartCover(boolean enabled, List<String> entranceRegionIds) {
+            this(enabled, entranceRegionIds, List.of());
         }
 
         public boolean active(ActiveSelection selection) {
-            return enabled && !entranceRegionIds.isEmpty() && selection != null
+            return enabled && (!entranceRegionIds.isEmpty() || !entranceCuboids.isEmpty()) && selection != null
                     && selection.sourceType() == SelectionSourceType.KIT
                     && "cart".equals(selection.sourceId()) && selection.activeSet().cartsAllowed();
+        }
+    }
+
+    /** A local veto volume, not a WorldGuard region or a permission grant. Inclusive block coordinates. */
+    public record EntranceCuboid(String id, String world, BlockPoint min, BlockPoint max) {
+        public boolean fitsHeight(int minHeight, int maxHeightExclusive) {
+            return min.y() >= minHeight && max.y() < maxHeightExclusive;
+        }
+
+        public boolean intersects(int x, int y, int z, int margin) {
+            int vertical = margin == 0 ? 0 : 1;
+            return spans(x, margin, min.x(), max.x()) && spans(y, vertical, min.y(), max.y())
+                    && spans(z, margin, min.z(), max.z());
+        }
+
+        private static boolean spans(int center, int margin, int min, int max) {
+            return (long) center - margin <= max && (long) center + margin >= min;
+        }
+    }
+
+    public record BlockPoint(int x, int y, int z) {
+        public boolean atOrBefore(BlockPoint other) {
+            return x <= other.x && y <= other.y && z <= other.z;
+        }
+
+        public boolean horizontallyBounded() {
+            return Math.abs((long) x) <= 30_000_000L && Math.abs((long) z) <= 30_000_000L;
         }
     }
 

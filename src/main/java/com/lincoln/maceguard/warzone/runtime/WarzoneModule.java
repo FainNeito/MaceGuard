@@ -367,6 +367,11 @@ public final class WarzoneModule {
                         errors.add("cart-cover.entrance-region-ids region '" + id
                                 + "' is unresolved in world '" + region.worldName() + "'.");
                 }
+                for (var box : config.cartCover().entranceCuboids()) {
+                    if (!worldGuardQueries.cartCoverCuboidResolved(world, config.gameplay().region().id(), box))
+                        errors.add("cart-cover.entrance-cuboids guard '" + box.id()
+                                + "' must intersect the Warzone within the configured world's height limits.");
+                }
             }
             for (String id : config.gameplay().combat().warzoneTag().blockedRegionIds()) {
                 if (!worldGuardQueries.regionExists(world, id))

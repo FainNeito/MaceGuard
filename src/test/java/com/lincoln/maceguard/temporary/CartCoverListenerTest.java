@@ -99,7 +99,7 @@ class CartCoverListenerTest {
         when(warzone.appliesAt(any())).thenReturn(true);
         when(warzone.runtime().controlConfig().gameplay().region().id()).thenReturn("warzone");
         when(warzone.runtime().controlConfig().cartCover().entranceRegionIds()).thenReturn(List.of("gate"));
-        when(queries.cartCoverArea(any(), eq("warzone"), eq(List.of("gate")), anyInt())).thenReturn(true);
+        when(queries.cartCoverArea(any(), eq("warzone"), eq(List.of("gate")), eq(List.of()), anyInt())).thenReturn(true);
         when(policies.resolve(any())).thenReturn(
                 BlockPolicyResolver.Resolution.none(BlockPolicyResolver.Status.NO_EFFECTIVE_VALUE));
         when(service.acceptingNewTemporaryBlocks()).thenReturn(true);
@@ -199,9 +199,9 @@ class CartCoverListenerTest {
         when(warzone.appliesAt(position)).thenReturn(false);
         listener.allowPlace(delegate);
         when(warzone.appliesAt(position)).thenReturn(true);
-        when(queries.cartCoverArea(eq(target), any(), anyList(), eq(2))).thenReturn(false);
+        when(queries.cartCoverArea(eq(target), any(), anyList(), anyList(), eq(2))).thenReturn(false);
         listener.allowPlace(delegate);
-        when(queries.cartCoverArea(eq(target), any(), anyList(), eq(2))).thenReturn(true);
+        when(queries.cartCoverArea(eq(target), any(), anyList(), anyList(), eq(2))).thenReturn(true);
         for (var status : BlockPolicyResolver.Status.values()) {
             if (status == BlockPolicyResolver.Status.NO_EFFECTIVE_VALUE) continue;
             when(policies.resolve(target)).thenReturn(BlockPolicyResolver.Resolution.none(status));

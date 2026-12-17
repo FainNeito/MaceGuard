@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import com.lincoln.maceguard.warzone.restriction.RestrictionTarget;
 import com.lincoln.maceguard.warzone.restriction.RestrictionMode;
 import com.lincoln.maceguard.warzone.rotation.ModifierSelector;
@@ -44,6 +45,54 @@ class WarzoneControlConfigLoaderTest {
             yaml.set("cart-cover.entrance-region-ids", invalid);
             assertFalse(load(yaml.saveToString()).valid(), invalid.toString());
         }
+    }
+
+    @Test void cartCoverLocalCuboidsReplaceOrSupplementWorldGuardMarkersOnlyWhenExplicit() throws IOException {
+        var yaml = defaultYaml();
+        var first = cuboid("entry", "world", -4, -64, -3, 3, 319, 4);
+        yaml.set("cart-cover.entrance-cuboids", List.of(first));
+        var off = load(yaml.saveToString());
+        assertTrue(off.valid(), off.errors().toString());
+        assertFalse(off.value().cartCover().enabled());
+        yaml.set("cart-cover.enabled", true);
+        yaml.set("cart-cover.entrance-region-ids", List.of());
+        var local = load(yaml.saveToString());
+        assertTrue(local.valid(), local.errors().toString());
+        assertEquals(1, local.value().cartCover().entranceCuboids().size());
+        assertEquals("world", local.value().cartCover().entranceCuboids().getFirst().world());
+        yaml.set("cart-cover.entrance-region-ids", List.of("existing-gate"));
+        var both = load(yaml.saveToString());
+        assertTrue(both.valid(), both.errors().toString());
+        assertEquals(List.of("existing-gate"), both.value().cartCover().entranceRegionIds());
+        yaml.set("cart-cover.entrance-region-ids", List.of("entry"));
+        assertFalse(load(yaml.saveToString()).valid());
+    }
+
+    @Test void unsafeOrOverlongCartCuboidInputsAreRejected() throws IOException {
+        var yaml = defaultYaml();
+        yaml.set("cart-cover.enabled", true);
+        var first = cuboid("entry", "world", -4, -64, -3, 3, 319, 4);
+        var wrongWorld = cuboid("entry", "another_world", -4, -64, -3, 3, 319, 4);
+        var reversed = cuboid("entry", "world", -4, 319, -3, 3, -64, 4);
+        var outside = cuboid("entry", "world", -30_000_001, -64, -3, 3, 319, 4);
+        var badPosition = new java.util.LinkedHashMap<>(first);
+        badPosition.put("min", Map.of("x", 0.5, "y", -64, "z", -3));
+        var badKey = new java.util.LinkedHashMap<>(first);
+        badKey.put("priority", -1000);
+        var oversized = new java.util.ArrayList<Map<String, Object>>();
+        for (int i = 0; i < 33; i++)
+            oversized.add(cuboid("entry-" + i, "world", -4, -64, -3, 3, 319, 4));
+        for (Object invalid : List.of(Map.of("entry", first), List.of(wrongWorld), List.of(reversed),
+                List.of(outside), List.of(badPosition), List.of(badKey), List.of(first, first), oversized)) {
+            yaml.set("cart-cover.entrance-cuboids", invalid);
+            assertFalse(load(yaml.saveToString()).valid(), invalid.toString());
+        }
+    }
+
+    private static Map<String, Object> cuboid(String id, String world, int minX, int minY, int minZ,
+                                              int maxX, int maxY, int maxZ) {
+        return Map.of("id", id, "world", world, "min", Map.of("x", minX, "y", minY, "z", minZ),
+                "max", Map.of("x", maxX, "y", maxY, "z", maxZ));
     }
 
     @Test void waterLifetimeInheritsCobwebsUnlessOverridden() throws IOException {

@@ -413,7 +413,20 @@ cart-cover:
   entrance-region-ids: [west-gate, east-gate]
 ```
 
-Use `/warzone validate` with the proposed configuration in isolation. Enabling requires one to 32 distinct reviewed IDs. Missing IDs, an unresolved WorldGuard scope, policy references, the activity halt or unavailable temporary storage do not grant a placement. Both participants and the target must be in the effective Warzone; only the Warzone region itself may intersect the target's 5×3×5 box. Any overlapping protected region is excluded, including lower priorities.
+If additional WorldGuard regions would affect unrelated protections, use Cart-only entrance cuboids instead of, or alongside, the region IDs. These are vetoes on Cart cover, not WorldGuard regions; they never change PvP, Flint and Steel, building flags, or travel. Coordinates are inclusive. Example only:
+
+```yaml
+cart-cover:
+  enabled: false
+  entrance-region-ids: []
+  entrance-cuboids:
+    - id: entrance-clearance
+      world: world
+      min: {x: 12, y: -64, z: 6}
+      max: {x: 16, y: 319, z: 14}
+```
+
+Use `/warzone validate` with the proposed configuration in isolation. Enabling requires a total of one to 32 distinct reviewed exclusions. Each cuboid must be in the configured Warzone world, fit the world's height and intersect the Warzone. Include the clearance of active arena rebuilds and the full vertical reach of actual entrances. Missing IDs, unresolved or invalid geometry, policy references, the activity halt or unavailable temporary storage do not grant a placement. The actor's block cannot be in an exclusion, and only the Warzone region itself may intersect the target's 5×3×5 box. Overlapping regions still deny cover, including lower priorities; a target whose box touches a local cuboid also fails.
 
 Only the named `cart` kit with CARTS active enables cover. Each ordinary Survival placement uses one of the player's own stones and must replace plain AIR. A player can have four outstanding across reconnects. Anyone eligible can mine tracked cover without loot or XP; map stone stays protected. No attached rails, buttons, redstone or webs. Do not place cover on paths or farmland, beside cacti or chorus plants, or against an unloaded neighboring chunk. Protected grass and mycelium under tracked cover do not decay to dirt. Normal Cart rails and Flint and Steel elsewhere are unchanged. Cover disappears on the first maintenance pass at or after 30 seconds (normally within one second), kit exit, accepted reload or shutdown. Unloaded chunks defer cleanup without a normal forced load.
 

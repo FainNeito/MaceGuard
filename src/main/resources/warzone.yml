@@ -15,6 +15,7 @@ region:
 cart-cover:
   enabled: false
   entrance-region-ids: []
+  entrance-cuboids: []
 
 rotation:
   schedule:
