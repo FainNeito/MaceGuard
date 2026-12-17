@@ -511,7 +511,7 @@ public final class WarzoneCommand implements TabExecutor {
 
     private String status(boolean scope, WarzoneConfig.ActiveSet active, RestrictionTarget target) {
         if (!scope) return "Inactive";
-        WarzoneConfig.Restriction restriction = active.restrictions().get(target);
+        WarzoneConfig.Restriction restriction = active.displayRestriction(target);
         if (restriction == null) return "Allowed";
         if (restriction.mode() == RestrictionMode.DISABLED) return "Disabled";
         return DurationFormatter.words(restriction.cooldown()) + " cooldown";

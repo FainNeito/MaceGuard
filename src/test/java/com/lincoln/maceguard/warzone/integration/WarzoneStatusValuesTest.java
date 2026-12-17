@@ -71,6 +71,32 @@ class WarzoneStatusValuesTest {
         assertEquals(TRUE, value("spear_lunge_disabled", true, active));
     }
 
+    @Test void lungeCanStillBeDisabledIndependentlyOfSpearsAndDamage() {
+        WarzoneConfig.ActiveSet active = active(Set.of(), Map.of(
+                RestrictionTarget.SPEAR_LUNGE,
+                restriction(RestrictionTarget.SPEAR_LUNGE, RestrictionMode.DISABLED, null)));
+        assertEquals(ALLOWED, value("spear_status", true, active));
+        assertEquals(ALLOWED, value("spear_damage_status", true, active));
+        assertEquals(DISABLED, value("spear_lunge_status", true, active));
+        assertEquals(TRUE, value("spear_lunge_disabled", true, active));
+    }
+
+    @Test void disabledSpearsMaskChildCooldownsWithoutChangingTheConfiguredRules() {
+        WarzoneConfig.ActiveSet active = active(Set.of(), Map.of(
+                RestrictionTarget.SPEAR,
+                restriction(RestrictionTarget.SPEAR, RestrictionMode.DISABLED, null),
+                RestrictionTarget.SPEAR_DAMAGE,
+                restriction(RestrictionTarget.SPEAR_DAMAGE, RestrictionMode.COOLDOWN, Duration.ofSeconds(7)),
+                RestrictionTarget.SPEAR_LUNGE,
+                restriction(RestrictionTarget.SPEAR_LUNGE, RestrictionMode.COOLDOWN, Duration.ofSeconds(9))));
+        assertEquals(DISABLED, value("spear_damage_status", true, active));
+        assertEquals(DISABLED, value("spear_lunge_status", true, active));
+        assertEquals(TRUE, value("spear_lunge_disabled", true, active));
+        assertEquals("0", value("spear_damage_cooldown_seconds", true, active));
+        assertEquals("0", value("spear_lunge_cooldown_seconds", true, active));
+        assertEquals(Duration.ofSeconds(9), active.restrictions().get(RestrictionTarget.SPEAR_LUNGE).cooldown());
+    }
+
     @Test void cooldownStateReportsConfiguredSeconds() {
         WarzoneConfig.ActiveSet active = active(Set.of(), Map.of(
                 MACE, restriction(MACE, RestrictionMode.COOLDOWN,
