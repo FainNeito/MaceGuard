@@ -1,8 +1,12 @@
 package com.lincoln.maceguard.website;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HexFormat;
 import javax.crypto.Mac;
@@ -10,6 +14,20 @@ import javax.crypto.spec.SecretKeySpec;
 
 public final class WebsiteSignedExport {
     private WebsiteSignedExport() { }
+    static String signingKey(Path data, URI target, String variable) throws IOException {
+        var file = data.resolve("warzone-signing.key");
+        String key;
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) {
+            key = System.getenv(variable);
+        } else {
+            if (!URI.create("https://enthusia.info/api/community/ingest").equals(target)
+                    || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) || Files.size(file) > 4096)
+                throw new IllegalArgumentException("Invalid Warzone key file or destination");
+            key = Files.readString(file).strip();
+        }
+        if (key == null || key.length() < 32) throw new IllegalArgumentException("Missing signing secret");
+        return key;
+    }
     public static URI endpoint(String value) {
         URI uri = URI.create(value);
         if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null

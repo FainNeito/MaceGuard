@@ -241,11 +241,11 @@ Status and restriction placeholders describe the active Warzone gameplay scope/m
 | `%warzone_wind_charge_cooldown_seconds%` | Configured Wind Charge cooldown seconds, or `0`. | `10` |
 | `%warzone_spear_status%` | Human-readable general Spear-use state. | `Disabled` |
 | `%warzone_spear_disabled%` | Whether general Spear use and correlated damage are disabled. | `true` |
-| `%warzone_spear_damage_status%` | Human-readable independent Spear Damage state. | `7s cooldown` |
-| `%warzone_spear_damage_cooldown_seconds%` | Configured Spear Damage cooldown seconds, or `0`. | `7` |
-| `%warzone_spear_lunge_status%` | Human-readable independent Spear Lunge state. | `Disabled` |
-| `%warzone_spear_lunge_disabled%` | Whether Spear Lunge is disabled. | `true` |
-| `%warzone_spear_lunge_cooldown_seconds%` | Configured Spear Lunge cooldown seconds, or `0`. | `9` |
+| `%warzone_spear_damage_status%` | Effective Spear Damage state; disabled when Spears are disabled. | `7s cooldown` |
+| `%warzone_spear_damage_cooldown_seconds%` | Effective Spear Damage cooldown seconds, or `0` if inactive or disabled. | `7` |
+| `%warzone_spear_lunge_status%` | Effective Spear Lunge state; disabled when Spears are disabled. | `Disabled` |
+| `%warzone_spear_lunge_disabled%` | Whether Spear Lunge is disabled directly or by disabling Spears. | `true` |
+| `%warzone_spear_lunge_cooldown_seconds%` | Effective Spear Lunge cooldown seconds, or `0` if inactive or disabled. | `9` |
 | `%warzone_elytra_status%` | Human-readable Elytra effect state for the active scoped meta. | `Gliding allowed; rockets disabled` |
 | `%warzone_elytra_gliding_allowed%` | Whether the active scoped meta includes the Elytra gliding effect. | `true` |
 | `%warzone_firework_boost_blocked%` | Whether the active scoped meta blocks Elytra firework propulsion. | `true` |
