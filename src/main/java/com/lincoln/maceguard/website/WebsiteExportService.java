@@ -36,8 +36,9 @@ public final class WebsiteExportService implements AutoCloseable {
             int seconds=configure(settings);
             client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
             task=plugin.getServer().getScheduler().runTaskTimer(plugin,this::publish,20L,seconds*20L);
+            plugin.getLogger().info("Warzone website export scheduled every "+seconds+" seconds.");
         } catch(Exception error) {
-            plugin.getLogger().warning("Website export disabled; check configuration and its secret environment variable.");
+            plugin.getLogger().warning("Website export disabled. Check endpoint, interval and Warzone signing key or environment.");
             close();
         }
     }
@@ -46,12 +47,11 @@ public final class WebsiteExportService implements AutoCloseable {
         if(!file.exists())plugin.saveResource("website-export.yml",false);
         var settings=new YamlConfiguration();settings.load(file);return settings;
     }
-    private int configure(YamlConfiguration settings) {
+    private int configure(YamlConfiguration settings) throws java.io.IOException {
         endpoint=WebsiteSignedExport.endpoint(settings.getString("endpoint",""));
         String variable=settings.getString("secret-environment-variable","COMMUNITY_INGEST_SECRET");
         if(!variable.matches("[A-Za-z_][A-Za-z0-9_]*"))throw new IllegalArgumentException("Invalid environment variable");
-        secret=System.getenv(variable);
-        if(secret==null||secret.length()<32)throw new IllegalArgumentException("Missing signing secret");
+        secret=WebsiteSignedExport.signingKey(plugin.getDataFolder().toPath(),endpoint,variable);
         int seconds=settings.getInt("interval-seconds",300);
         if(seconds<60||seconds>3600)throw new IllegalArgumentException("Invalid export interval");
         return seconds;
