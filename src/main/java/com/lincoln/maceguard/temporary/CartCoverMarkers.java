@@ -11,13 +11,15 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
- * Keep an ownership receipt in the same save unit as the stone. A crash can otherwise
+ * Keep an ownership receipt in the same save unit as the placed block. A crash can otherwise
  * roll a chunk back to before a successful cleanup but leave the newer empty WAL on disk.
  * Receipts contain only local column/y coordinates; never load another chunk to recover one.
  */
 final class CartCoverMarkers {
     private static final NamespacedKey KEY =
             Objects.requireNonNull(NamespacedKey.fromString("maceguard:cart_cover_v1"));
+    private static final NamespacedKey FIRE_KEY =
+            Objects.requireNonNull(NamespacedKey.fromString("maceguard:cart_fire_v1"));
 
     private CartCoverMarkers() { }
 
@@ -26,20 +28,36 @@ final class CartCoverMarkers {
     }
 
     static boolean mark(Block block) {
-        if (block.getType() != Material.STONE) return false;
+        return mark(block, KEY, Material.STONE);
+    }
+
+    static boolean markFire(Block block) {
+        return mark(block, FIRE_KEY, Material.FIRE);
+    }
+
+    private static boolean mark(Block block, NamespacedKey key, Material material) {
+        if (block.getType() != material) return false;
         var data = block.getChunk().getPersistentDataContainer();
-        int[] before = data.getOrDefault(KEY, PersistentDataType.INTEGER_ARRAY, new int[0]);
+        int[] before = data.getOrDefault(key, PersistentDataType.INTEGER_ARRAY, new int[0]);
         int position = coordinate(block);
         for (int value : before) if (value == position) return false;
         int[] after = Arrays.copyOf(before, before.length + 1);
         after[before.length] = position;
-        data.set(KEY, PersistentDataType.INTEGER_ARRAY, after);
+        data.set(key, PersistentDataType.INTEGER_ARRAY, after);
         return true;
     }
 
     static boolean owns(Block block) {
+        return owns(block, KEY);
+    }
+
+    static boolean ownsFire(Block block) {
+        return owns(block, FIRE_KEY);
+    }
+
+    private static boolean owns(Block block, NamespacedKey key) {
         var data = block.getChunk().getPersistentDataContainer();
-        int[] marked = data.get(KEY, PersistentDataType.INTEGER_ARRAY);
+        int[] marked = data.get(key, PersistentDataType.INTEGER_ARRAY);
         if (marked == null) return false;
         int position = coordinate(block);
         for (int value : marked) if (value == position) return true;
@@ -47,16 +65,33 @@ final class CartCoverMarkers {
     }
 
     static void forget(Block block) {
+        forget(block, KEY);
+    }
+
+    static void forgetFire(Block block) {
+        forget(block, FIRE_KEY);
+    }
+
+    private static void forget(Block block, NamespacedKey key) {
         var chunk = block.getChunk();
-        var marked = chunk.getPersistentDataContainer().get(KEY, PersistentDataType.INTEGER_ARRAY);
+        var marked = chunk.getPersistentDataContainer().get(key, PersistentDataType.INTEGER_ARRAY);
         if (marked == null) return;
         int position = coordinate(block);
         int[] retained = Arrays.stream(marked).filter(value -> value != position).toArray();
-        if (marked.length != retained.length) replace(chunk, retained);
+        if (marked.length != retained.length) replace(chunk, key, retained);
     }
 
     static void sweep(Chunk chunk, Predicate<Block> stillTracked) {
-        var marked = chunk.getPersistentDataContainer().get(KEY, PersistentDataType.INTEGER_ARRAY);
+        sweep(chunk, KEY, Material.STONE, stillTracked);
+    }
+
+    static void sweepFire(Chunk chunk, Predicate<Block> stillTracked) {
+        sweep(chunk, FIRE_KEY, Material.FIRE, stillTracked);
+    }
+
+    private static void sweep(Chunk chunk, NamespacedKey key, Material material,
+                              Predicate<Block> stillTracked) {
+        var marked = chunk.getPersistentDataContainer().get(key, PersistentDataType.INTEGER_ARRAY);
         if (marked == null) return;
         int retained = 0;
         for (int position : marked) {
@@ -64,14 +99,14 @@ final class CartCoverMarkers {
             if (y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
             Block block = chunk.getBlock((position >> 4) & 15, y, position & 15);
             if (stillTracked.test(block)) marked[retained++] = position;
-            else if (block.getType() == Material.STONE) block.setType(Material.AIR, false);
+            else if (block.getType() == material) block.setType(Material.AIR, false);
         }
-        if (retained != marked.length) replace(chunk, Arrays.copyOf(marked, retained));
+        if (retained != marked.length) replace(chunk, key, Arrays.copyOf(marked, retained));
     }
 
-    private static void replace(Chunk chunk, int[] retained) {
+    private static void replace(Chunk chunk, NamespacedKey key, int[] retained) {
         var data = chunk.getPersistentDataContainer();
-        if (retained.length == 0) data.remove(KEY);
-        else data.set(KEY, PersistentDataType.INTEGER_ARRAY, retained);
+        if (retained.length == 0) data.remove(key);
+        else data.set(key, PersistentDataType.INTEGER_ARRAY, retained);
     }
 }

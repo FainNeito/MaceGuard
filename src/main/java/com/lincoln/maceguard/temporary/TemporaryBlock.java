@@ -6,11 +6,15 @@ import java.util.UUID;
 public record TemporaryBlock(String worldUuid, int x, int y, int z, String expectedBlockData,
                              String originalBlockData, long expiresAt, boolean pendingClear,
                              boolean warzoneOwned, Kind kind, UUID coverOwner) {
+    // An older reader must not infer ownership of real FIRE after seeing an unknown kind.
+    static final String CART_FIRE_RECEIPT = "maceguard:owned_cart_fire";
+
     public enum Kind {
         COBWEB,
         CART_RAIL,
         WARZONE_WATER,
-        CART_COVER
+        CART_COVER,
+        CART_FIRE
     }
 
     public TemporaryBlock(String worldUuid, int x, int y, int z, String expectedBlockData,
@@ -24,6 +28,12 @@ public record TemporaryBlock(String worldUuid, int x, int y, int z, String expec
     public boolean cartCover() {
         return kind == Kind.CART_COVER && warzoneOwned && coverOwner != null
                 && "minecraft:air".equals(originalBlockData) && "minecraft:stone".equals(expectedBlockData);
+    }
+
+    /** Plain fire born in air, and only from the explicit Cart admission path. */
+    public boolean cartFire() {
+        return kind == Kind.CART_FIRE && warzoneOwned && coverOwner == null
+                && "minecraft:air".equals(originalBlockData) && CART_FIRE_RECEIPT.equals(expectedBlockData);
     }
 
     /** Backward-compatible constructor for existing callers. */

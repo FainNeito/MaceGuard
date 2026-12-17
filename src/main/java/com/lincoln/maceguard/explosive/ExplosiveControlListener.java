@@ -47,14 +47,17 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
 /** Enforces explosive controls and the narrowly-scoped Warzone carts grant. */
 public final class ExplosiveControlListener implements Listener {
+    static final long CART_FIRE_LIFETIME_MILLIS = 30_000L;
     private static final Set<Material> CART_RAILS = EnumSet.of(
             Material.RAIL,
             Material.POWERED_RAIL,
@@ -71,6 +74,7 @@ public final class ExplosiveControlListener implements Listener {
     private final NamespacedKey cartGenerationKey;
     private final Set<UUID> cartPrimeClearBeforeWorldGuard = new HashSet<>();
     private final Set<UUID> cartExplosionClearBeforeWorldGuard = new HashSet<>();
+    private final Set<BlockPlaceEvent> cartFlintGrants = Collections.newSetFromMap(new WeakHashMap<>());
     private boolean lifecycleActive;
     private boolean generationFenceReady;
 
@@ -160,7 +164,12 @@ public final class ExplosiveControlListener implements Listener {
         if (event.getOriginalEvent() instanceof BlockPlaceEvent original) {
             if (original.isCancelled()) return;
             if (original.getBlockPlaced().getType() == Material.FIRE) {
-                if (cartFlintPlacement(event, original)) event.setAllowed(true);
+                if (!event.isCancelled() && event.getEffectiveMaterial() == Material.FIRE
+                        && event.getBlocks().size() == 1 && original.getBlockPlaced().equals(event.getBlocks().getFirst())
+                        && cartFlintPlacement(original)) {
+                    cartFlintGrants.add(original);
+                    event.setAllowed(true);
+                }
             } else {
                 grantCartRailPlacement(event, original);
             }
@@ -173,12 +182,9 @@ public final class ExplosiveControlListener implements Listener {
 
     // Leaf fires a second WorldGuard placement delegate after a successful BlockIgniteEvent.
     // Authorize only the actual flint-produced fire cell, not generic block or item use.
-    private boolean cartFlintPlacement(com.sk89q.worldguard.bukkit.event.block.PlaceBlockEvent delegate,
-                                       BlockPlaceEvent original) {
+    private boolean cartFlintPlacement(BlockPlaceEvent original) {
         Block target = original.getBlockPlaced();
-        if (!original.canBuild() || original instanceof BlockMultiPlaceEvent
-                || delegate.isCancelled() || delegate.getEffectiveMaterial() != Material.FIRE
-                || delegate.getBlocks().size() != 1 || !target.equals(delegate.getBlocks().getFirst())
+        if (!original.canBuild() || original instanceof BlockMultiPlaceEvent || target.getType() != Material.FIRE
                 || original.getItemInHand().getType() != Material.FLINT_AND_STEEL
                 || original.getBlockReplacedState().getType() != Material.AIR) return false;
         Block support = original.getBlockAgainst();
@@ -197,6 +203,26 @@ public final class ExplosiveControlListener implements Listener {
                 && worldGuard.cartFireInterior(actor, id)
                 && worldGuard.cartFireInterior(support.getLocation(), id)
                 && worldGuard.cartFireInterior(target.getLocation(), id);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onCartFlintPlacement(BlockPlaceEvent original) {
+        if (!cartFlintGrants.remove(original) || original.isCancelled()) return;
+        try {
+            TemporaryBlockService service = temporaryBlocks();
+            TemporaryBlockAdmissionJournal journal = admissionJournal();
+            if (service != null && journal != null && cartFlintPlacement(original)) {
+                Block flame = original.getBlockPlaced();
+                service.retireStaleCartFire(flame, original.getBlockReplacedState().getType());
+                if (journal.trackCartFire(service, flame,
+                        System.currentTimeMillis() + CART_FIRE_LIFETIME_MILLIS)) return;
+            }
+        } catch (RuntimeException failure) {
+            original.setCancelled(true);
+            throw failure;
+        }
+        // No durable receipt means no accepted flame. Bukkit rolls the tentative block back.
+        original.setCancelled(true);
     }
 
     private static boolean adjacent(Block a, Block b) {
@@ -498,7 +524,7 @@ public final class ExplosiveControlListener implements Listener {
     public void onCartFireSpread(BlockSpreadEvent event) {
         Material source = event.getSource().getType();
         if ((source == Material.FIRE || source == Material.SOUL_FIRE)
-                && (cartModifierActive(event.getSource().getLocation())
+                && (ownedCartFire(event.getSource()) || cartModifierActive(event.getSource().getLocation())
                 || cartModifierActive(event.getBlock().getLocation()))) event.setCancelled(true);
     }
 
@@ -506,7 +532,13 @@ public final class ExplosiveControlListener implements Listener {
     public void onCartFireBurn(BlockBurnEvent event) {
         Block source = event.getIgnitingBlock();
         if (cartModifierActive(event.getBlock().getLocation())
-                || source != null && cartModifierActive(source.getLocation())) event.setCancelled(true);
+                || source != null && (ownedCartFire(source) || cartModifierActive(source.getLocation())))
+            event.setCancelled(true);
+    }
+
+    private boolean ownedCartFire(Block block) {
+        TemporaryBlockService service = temporaryBlocks();
+        return service != null && service.ownsCartFire(block);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

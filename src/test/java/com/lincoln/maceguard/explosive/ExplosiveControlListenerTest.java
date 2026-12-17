@@ -2,6 +2,8 @@ package com.lincoln.maceguard.explosive;
 
 import com.lincoln.maceguard.MaceGuardPlugin;
 import com.lincoln.maceguard.bootstrap.PluginRuntime;
+import com.lincoln.maceguard.temporary.TemporaryBlockAdmissionJournal;
+import com.lincoln.maceguard.temporary.TemporaryBlockService;
 import com.lincoln.maceguard.warzone.config.WarzoneConfig;
 import com.lincoln.maceguard.warzone.rotation.ActiveSelection;
 import com.lincoln.maceguard.warzone.rotation.RotationManager;
@@ -170,6 +172,54 @@ class ExplosiveControlListenerTest {
         when(f.delegate.getOriginalEvent()).thenReturn(multi);
         f.attempt();
         verify(f.delegate, never()).setAllowed(true);
+    }
+
+    @Test void onlyOurFinalWorldGuardGrantedFlameReceivesTheThirtySecondAdmission() {
+        var f = new FirePlacement();
+        var service = mock(TemporaryBlockService.class);
+        var journal = mock(TemporaryBlockAdmissionJournal.class);
+        when(f.base.cart.pluginRuntime.temporaryBlocks()).thenReturn(service);
+        when(f.base.cart.pluginRuntime.temporaryAdmissions()).thenReturn(journal);
+        when(journal.trackCartFire(org.mockito.ArgumentMatchers.eq(service),
+                org.mockito.ArgumentMatchers.eq(f.base.fire), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
+        var listener = f.base.cart.listener;
+        listener.onCartFlintPlacement(f.place);
+        verify(journal, never()).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        long before = System.currentTimeMillis();
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        long after = System.currentTimeMillis();
+        listener.onCartFlintPlacement(f.place);
+        verify(service).retireStaleCartFire(f.base.fire, Material.AIR);
+        verify(journal).trackCartFire(org.mockito.ArgumentMatchers.eq(service),
+                org.mockito.ArgumentMatchers.eq(f.base.fire), org.mockito.ArgumentMatchers.longThat(
+                        value -> value >= before + 30_000L && value <= after + 30_000L));
+        verify(f.place, never()).setCancelled(true);
+    }
+
+    @Test void deniedUnrecordableOrNoLongerEligibleFinalPlacementNeverPersistsFire() {
+        var f = new FirePlacement();
+        var service = mock(TemporaryBlockService.class);
+        var journal = mock(TemporaryBlockAdmissionJournal.class);
+        when(f.base.cart.pluginRuntime.temporaryBlocks()).thenReturn(service);
+        when(f.base.cart.pluginRuntime.temporaryAdmissions()).thenReturn(journal);
+        var listener = f.base.cart.listener;
+        f.attempt();
+        when(f.place.isCancelled()).thenReturn(true);
+        listener.onCartFlintPlacement(f.place);
+        verify(journal, never()).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        when(f.place.isCancelled()).thenReturn(false);
+        f.attempt();
+        when(f.base.cart.runtime.appliesAt(f.actor)).thenReturn(false);
+        listener.onCartFlintPlacement(f.place);
+        verify(f.place).setCancelled(true);
+        verify(journal, never()).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        clearInvocations(f.place);
+        when(f.base.cart.runtime.appliesAt(f.actor)).thenReturn(true);
+        f.attempt();
+        listener.onCartFlintPlacement(f.place);
+        verify(journal).trackCartFire(any(), any(), org.mockito.ArgumentMatchers.anyLong());
+        verify(f.place).setCancelled(true);
     }
 
     @Test void flintPlacementMustBeRealFireInAirWithFlintAndAnAdjacentSafeSupport() {
@@ -597,10 +647,11 @@ class ExplosiveControlListenerTest {
         when(rotations.active()).thenReturn(active);
 
         return new CartHarness(org.mockito.Mockito.spy(new ExplosiveControlListener(plugin, worldGuard, entity -> false)),
-                worldGuard, runtime, module, location);
+                worldGuard, runtime, module, location, pluginRuntime);
     }
 
     private record CartHarness(ExplosiveControlListener listener,
                                WorldGuardQueryService worldGuard,
-                               WarzoneRuntime runtime, WarzoneModule module, Location location) { }
+                               WarzoneRuntime runtime, WarzoneModule module, Location location,
+                               PluginRuntime pluginRuntime) { }
 }
