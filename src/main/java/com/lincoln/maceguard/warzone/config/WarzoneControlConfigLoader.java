@@ -76,27 +76,64 @@ public final class WarzoneControlConfigLoader {
                 map(root.getOrDefault("gui", Map.of()), "gui", errors), errors);
 
         var cover = map(root.getOrDefault("cart-cover", Map.of()), "cart-cover", errors);
-        keys(cover, "cart-cover", Set.of("enabled", "entrance-region-ids"), errors);
+        keys(cover, "cart-cover", Set.of("enabled", "entrance-region-ids", "entrance-cuboids"), errors);
         boolean enabled = bool(cover.getOrDefault("enabled", Boolean.FALSE),
                 "cart-cover.enabled", errors, false);
         var entrances = idList(cover.getOrDefault("entrance-region-ids", List.of()),
                 "cart-cover.entrance-region-ids", errors);
-        if ((enabled && entrances.isEmpty()) || entrances.size() > 32
-                || new LinkedHashSet<>(entrances).size() != entrances.size())
-            errors.add("cart-cover.entrance-region-ids must name 1-32 distinct entrances when enabled.");
+        var cuboids = parseEntranceCuboids(cover.getOrDefault("entrance-cuboids", List.of()), errors);
+        int guardCount = entrances.size() + cuboids.size();
+        Set<String> guardIds = new LinkedHashSet<>(entrances);
+        cuboids.forEach(box -> guardIds.add(box.id()));
+        if ((enabled && guardCount == 0) || guardCount > 32 || guardIds.size() != guardCount)
+            errors.add("cart-cover must define 1-32 distinct entrance guards when enabled (regions, cuboids, or both).");
 
         if (gameplay != null) {
             for (String id : entrances) {
                 if (id.equals(gameplay.region().id()) || gameplay.region().excludedRegionIds().contains(id))
                     errors.add("cart-cover.entrance-region-ids requires dedicated entrance regions, not " + id + ".");
             }
+            for (var box : cuboids) {
+                if (!box.world().equals(gameplay.region().world()))
+                    errors.add("cart-cover.entrance-cuboids world must match region.world for '" + box.id() + "'.");
+            }
             validateKits(gameplay, kits, errors);
             validateSchedule(gameplay, kits, schedule, errors);
         }
         if (!errors.isEmpty()) return new ValidationResult<>(null, List.copyOf(errors), List.copyOf(warnings));
         return new ValidationResult<>(new WarzoneControlConfig(version, gameplay, kits, schedule, gui,
-                new WarzoneControlConfig.CartCover(enabled, entrances)),
+                new WarzoneControlConfig.CartCover(enabled, entrances, cuboids)),
                 List.of(), List.copyOf(warnings));
+    }
+
+    private static List<WarzoneControlConfig.EntranceCuboid> parseEntranceCuboids(Object value,
+                                                                                   List<String> errors) {
+        String path = "cart-cover.entrance-cuboids";
+        if (!(value instanceof List<?> raw) || raw.size() > 32) {
+            errors.add(path + " must be a list with no more than 32 entries.");
+            return List.of();
+        }
+        List<WarzoneControlConfig.EntranceCuboid> result = new ArrayList<>();
+        for (int i = 0; i < raw.size(); i++) {
+            String entry = path + "[" + i + "]";
+            var box = map(raw.get(i), entry, errors);
+            keys(box, entry, Set.of("id", "world", "min", "max"), errors);
+            String id = lowerId(box.get("id"), entry + ".id", errors);
+            String world = nonBlank(box.get("world"), entry + ".world", errors);
+            var min = blockPoint(box.get("min"), entry + ".min", errors);
+            var max = blockPoint(box.get("max"), entry + ".max", errors);
+            if (!min.atOrBefore(max) || !min.horizontallyBounded() || !max.horizontallyBounded())
+                errors.add(entry + " must have ordered minimum and maximum block coordinates inside the world bounds.");
+            result.add(new WarzoneControlConfig.EntranceCuboid(id, world, min, max));
+        }
+        return List.copyOf(result);
+    }
+
+    private static WarzoneControlConfig.BlockPoint blockPoint(Object value, String path, List<String> errors) {
+        var point = map(value, path, errors);
+        keys(point, path, Set.of("x", "y", "z"), errors);
+        return new WarzoneControlConfig.BlockPoint(integer(point.get("x"), path + ".x", errors, 0),
+                integer(point.get("y"), path + ".y", errors, 0), integer(point.get("z"), path + ".z", errors, 0));
     }
 
     private void requireCombatSection(Map<String, Object> root, List<String> errors) {

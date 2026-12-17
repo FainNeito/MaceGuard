@@ -70,7 +70,7 @@ public final class CartCoverListener implements Listener {
         return warzone.appliesAt(location)
                 && policies.resolve(location).status() == BlockPolicyResolver.Status.NO_EFFECTIVE_VALUE
                 && queries.cartCoverArea(location, control.gameplay().region().id(),
-                        control.cartCover().entranceRegionIds(), margin);
+                        control.cartCover().entranceRegionIds(), control.cartCover().entranceCuboids(), margin);
     }
 
     private boolean canPlace(BlockPlaceEvent event) {

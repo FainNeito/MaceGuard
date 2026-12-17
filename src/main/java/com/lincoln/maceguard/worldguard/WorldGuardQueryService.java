@@ -1,5 +1,6 @@
 package com.lincoln.maceguard.worldguard;
 
+import com.lincoln.maceguard.warzone.config.WarzoneControlConfig.EntranceCuboid;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldguard.protection.regions.ProtectedCuboidRegion;
@@ -203,13 +204,28 @@ public final class WorldGuardQueryService {
     // Read the live region index, not the point-query cache. Even lower-priority overlays
     // are protected. A region removed while the kit is active immediately stops new grants.
     public boolean cartCoverArea(Location location, String id, List<String> entrances, int margin) {
+        return cartCoverArea(location, id, entrances, List.of(), margin);
+    }
+
+    public boolean cartCoverArea(Location location, String id, List<String> entrances,
+                                 List<EntranceCuboid> cuboids, int margin) {
         if (WorldGuard.getInstance().getPlatform().getGlobalStateManager().activityHaltToggle) return false;
-        return cartCoverArea(regionManager(location), location, id, entrances, margin);
+        return cartCoverArea(regionManager(location), location, id, entrances, cuboids, margin);
     }
 
     static boolean cartCoverArea(RegionManager manager, Location point, String id,
                                  List<String> entrances, int margin) {
-        if (manager == null || entrances.isEmpty()) return false;
+        return cartCoverArea(manager, point, id, entrances, List.of(), margin);
+    }
+
+    static boolean cartCoverArea(RegionManager manager, Location point, String id,
+                                 List<String> entrances, List<EntranceCuboid> cuboids, int margin) {
+        if (manager == null || (entrances.isEmpty() && cuboids.isEmpty()) || (margin != 0 && margin != 2))
+            return false;
+        for (EntranceCuboid box : cuboids) {
+            if (!cuboidWorldResolved(point.getWorld(), box)
+                    || box.intersects(point.getBlockX(), point.getBlockY(), point.getBlockZ(), margin)) return false;
+        }
         var outer = manager.getRegion(id);
         if (outer == null || !outer.isPhysicalArea()) return false;
         for (String entranceId : entrances) {
@@ -230,6 +246,24 @@ public final class WorldGuardQueryService {
                 BlockVector3.at(x + margin, y + vertical, z + margin));
         var regions = manager.getApplicableRegions(footprint);
         return !regions.isVirtual() && regions.getRegions().equals(java.util.Set.of(outer));
+    }
+
+    public boolean cartCoverCuboidResolved(World world, String id, EntranceCuboid cuboid) {
+        if (!cuboidWorldResolved(world, cuboid)) return false;
+        var manager = regionManager(new Location(world, 0, 0, 0));
+        var outer = manager == null ? null : manager.getRegion(id);
+        if (outer == null || !outer.isPhysicalArea()) return false;
+        var min = cuboid.min();
+        var max = cuboid.max();
+        var footprint = new ProtectedCuboidRegion("mg-cart-guard-check", BlockVector3.at(min.x(), min.y(), min.z()),
+                BlockVector3.at(max.x(), max.y(), max.z()));
+        var overlapping = manager.getApplicableRegions(footprint);
+        return !overlapping.isVirtual() && overlapping.getRegions().contains(outer);
+    }
+
+    private static boolean cuboidWorldResolved(World world, EntranceCuboid cuboid) {
+        return world != null && cuboid.world().equals(world.getName())
+                && cuboid.fitsHeight(world.getMinHeight(), world.getMaxHeight());
     }
 
     public boolean regionExists(World world, String regionId) {
