@@ -46,11 +46,13 @@ import org.bukkit.event.vehicle.VehicleCreateEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.event.vehicle.VehicleMoveEvent;
-import org.bukkit.event.world.ChunkLoadEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
+import org.bukkit.event.world.EntitiesUnloadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
+import java.time.Duration;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -78,6 +80,8 @@ public final class ExplosiveControlListener implements Listener {
     private final TemporaryBlockAdmissionJournal admissions;
     private final CartArtifactGenerationStore cartGenerations;
     private final NamespacedKey cartGenerationKey;
+    private final NamespacedKey cartExpiryKey;
+    private final Map<UUID, Long> loadedCartDeadlines = new HashMap<>();
     private final Set<UUID> cartPrimeClearBeforeWorldGuard = new HashSet<>();
     private final Set<UUID> cartExplosionClearBeforeWorldGuard = new HashSet<>();
     private final Map<BlockPlaceEvent, List<StateFlag>> cartFlintGrants = new WeakHashMap<>();
@@ -126,6 +130,8 @@ public final class ExplosiveControlListener implements Listener {
         this.admissions = admissions;
         this.cartGenerations = cartGenerations;
         this.cartGenerationKey = cartGenerationKey;
+        this.cartExpiryKey = cartGenerationKey == null ? null
+                : new NamespacedKey(cartGenerationKey.getNamespace(), "warzone-cart-expires-at");
     }
 
     private void scheduleLifecycleActivation() {
@@ -147,10 +153,10 @@ public final class ExplosiveControlListener implements Listener {
         if (lifecycleActive || cartGenerations == null) return;
         lifecycleActive = true;
         WarzoneModule module = warzoneModule();
-        if (module != null) module.bindCartCleanup(this::onCartsEnded);
+        if (module != null) module.bindCartCleanup(this::onCartsEnded, this::expireLoadedCarts);
         generationFenceReady = cartGenerations.advance();
         cleanupLoadedTaggedCarts();
-        if (!cartsEffectActive()) clearTrackedRails();
+        clearTrackedRails(cartsEffectActive());
     }
 
     /**
@@ -577,9 +583,10 @@ public final class ExplosiveControlListener implements Listener {
         if (service == null) return;
         String original = event.getBlockReplacedState().getBlockData().getAsString(true);
         TemporaryBlockAdmissionJournal journal = admissionJournal();
+        long expiresAt = cartDeadline(placed.getLocation());
         boolean tracked = journal == null
-                ? service.track(placed, original, Long.MAX_VALUE, true)
-                : journal.track(service, placed, original, Long.MAX_VALUE, true);
+                ? service.track(placed, original, expiresAt, true)
+                : journal.track(service, placed, original, expiresAt, true);
         if (tracked) return;
         event.setCancelled(true);
         placed.setBlockData(event.getBlockReplacedState().getBlockData(), false);
@@ -622,6 +629,9 @@ public final class ExplosiveControlListener implements Listener {
         }
         cart.getPersistentDataContainer().set(cartGenerationKey, PersistentDataType.LONG,
                 cartGenerations.generation());
+        long expiresAt = cartDeadline(cart.getLocation());
+        cart.getPersistentDataContainer().set(cartExpiryKey, PersistentDataType.LONG, expiresAt);
+        loadedCartDeadlines.put(cart.getUniqueId(), expiresAt);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
@@ -806,25 +816,34 @@ public final class ExplosiveControlListener implements Listener {
                 && !cartModifierActive(event.getTo())) cart.remove();
     }
 
-    /** Remove stale or out-of-scope tagged carts as previously unloaded chunks become available. */
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onChunkLoad(ChunkLoadEvent event) {
+    public void onCartEntitiesLoad(EntitiesLoadEvent event) {
         if (!lifecycleActive || cartGenerations == null || cartGenerationKey == null) return;
-        for (Entity entity : event.getChunk().getEntities()) removeIfStaleTaggedCart(entity);
+        for (Entity entity : event.getEntities()) restoreCartExpiry(entity);
     }
 
-    /** Exact callback from the owning WarzoneModule for a CARTS true -> false transition. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCartEntitiesUnload(EntitiesUnloadEvent event) {
+        if (loadedCartDeadlines.isEmpty()) return;
+        for (Entity entity : event.getEntities())
+            if (entity.getType() == EntityType.TNT_MINECART)
+                loadedCartDeadlines.remove(entity.getUniqueId());
+    }
+
+    /** Retire the outgoing round before accepting any cart placements in the next round. */
     void onCartsEnded() {
         if (cartGenerations != null) generationFenceReady = cartGenerations.advance();
-        clearTrackedRails();
+        clearTrackedRails(false);
         cleanupLoadedTaggedCarts();
+        loadedCartDeadlines.clear();
     }
 
-    private void clearTrackedRails() {
+    private void clearTrackedRails(boolean legacyOnly) {
         TemporaryBlockService service = temporaryBlocks();
         if (service == null) return;
         service.clearMatching(entry -> entry.warzoneOwned()
-                && entry.isKind(TemporaryBlock.Kind.CART_RAIL));
+                && entry.isKind(TemporaryBlock.Kind.CART_RAIL)
+                && (!legacyOnly || entry.expiresAt() == Long.MAX_VALUE));
     }
 
     private void cleanupLoadedTaggedCarts() {
@@ -835,13 +854,42 @@ public final class ExplosiveControlListener implements Listener {
             for (Entity entity : world.getEntities()) removeTaggedCart(entity);
     }
 
-    private void removeIfStaleTaggedCart(Entity entity) {
+    private long cartDeadline(Location location) {
+        long now = System.currentTimeMillis();
+        long lifetimeMillis = warzoneModule().cobwebLifetime(Duration.ofSeconds(60), location).toMillis();
+        // Leave Long.MAX_VALUE reserved for rails from builds that never expired them.
+        return now + Math.min(lifetimeMillis, Long.MAX_VALUE - 1 - now);
+    }
+
+    void expireLoadedCarts() {
+        if (loadedCartDeadlines.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        var entries = loadedCartDeadlines.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            Entity cart = plugin.getServer().getEntity(entry.getKey());
+            if (cart == null) {
+                entries.remove();
+            } else if (entry.getValue() <= now) {
+                cart.remove();
+                entries.remove();
+            }
+        }
+    }
+
+    private void restoreCartExpiry(Entity entity) {
         if (entity.getType() != EntityType.TNT_MINECART) return;
         Long generation = taggedGeneration(entity);
         if (generation == null) return;
+        Long expiresAt = entity.getPersistentDataContainer().get(cartExpiryKey, PersistentDataType.LONG);
         if (!generationFenceReady || !cartGenerations.healthy()
                 || generation.longValue() != cartGenerations.generation()
-                || !cartModifierActive(entity.getLocation())) entity.remove();
+                || !cartModifierActive(entity.getLocation()) || expiresAt == null
+                || expiresAt <= System.currentTimeMillis()) {
+            entity.remove();
+        } else {
+            loadedCartDeadlines.put(entity.getUniqueId(), expiresAt);
+        }
     }
 
     private void removeTaggedCart(Entity entity) {

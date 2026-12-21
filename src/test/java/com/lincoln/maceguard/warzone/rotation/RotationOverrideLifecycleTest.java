@@ -70,12 +70,32 @@ class RotationOverrideLifecycleTest {
         MutableClock clock = new MutableClock(instant("2026-08-10T12:00:00Z"));
         AtomicInteger transitions = new AtomicInteger();
         RotationManager manager = manager(clock, store("suppressed"), 5, transitions);
+        AtomicInteger rounds = new AtomicInteger();
+        manager.onRoundChange(previous -> rounds.incrementAndGet());
         manager.setKit("mace", OverrideDurationMode.UNTIL_CLEARED, true);
+        rounds.set(0);
         transitions.set(0);
         clock.advance(Duration.ofDays(8));
         manager.tick();
         assertEquals(0, transitions.get());
+        assertEquals(0, rounds.get());
         assertTrue(manager.state().overrideActive());
+    }
+
+    @Test void reapplyingCartPublishesRoundChangeEvenWithIdenticalModifiers() {
+        MutableClock clock = new MutableClock(instant("2026-08-10T12:00:00Z"));
+        AtomicInteger transitions = new AtomicInteger();
+        RotationManager manager = manager(clock, store("cart-round"), 5, transitions);
+        manager.setKit("cart", OverrideDurationMode.UNTIL_CLEARED, true);
+        transitions.set(0);
+        AtomicInteger outgoingCartRounds = new AtomicInteger();
+        manager.onRoundChange(previous -> {
+            if (previous.cartsAllowed()) outgoingCartRounds.incrementAndGet();
+        });
+        manager.setKit("cart", OverrideDurationMode.UNTIL_CLEARED, true);
+        assertEquals(1, outgoingCartRounds.get());
+        assertEquals(0, transitions.get());
+        assertTrue(manager.active().cartsAllowed());
     }
 
     @Test void randomAutomaticSlotSurvivesRestartWithoutReroll() {

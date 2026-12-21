@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.random.RandomGenerator;
 
 /** Owns the background automatic slot and the single higher-priority manual override. */
@@ -29,6 +30,7 @@ public final class RotationManager {
     private final ModifierSelector selector;
     private final Transition transition;
     private final Warning warning;
+    private Consumer<WarzoneConfig.ActiveSet> roundChange = previous -> {};
     private final RotationState storedState;
     private volatile RotationState state;
     private volatile ActiveSelection active;
@@ -233,8 +235,7 @@ public final class RotationManager {
         state = state.withoutOverride(state.selectionSequence() + 1);
         active = automatic;
         store.update(state);
-        if (!previous.modifierIds().equals(active.activeSet().modifierIds()))
-            transition.accept(previous, active.activeSet(), announce);
+        publishRoundChange(previous, announce);
         return true;
     }
 
@@ -255,8 +256,7 @@ public final class RotationManager {
                 state.overrideExpiresAtMillis(), Set.of(), state.selectionSequence() + 1);
         if (!state.overrideActive()) active = automatic;
         store.update(state);
-        if (!state.overrideActive() && !previous.modifierIds().equals(active.activeSet().modifierIds()))
-            transition.accept(previous, active.activeSet(), announce);
+        if (!state.overrideActive()) publishRoundChange(previous, announce);
         return true;
     }
 
@@ -278,8 +278,7 @@ public final class RotationManager {
                 state.selectionSequence() + 1);
         active = new ActiveSelection(type, id, target, true);
         store.update(state);
-        if (!previous.modifierIds().equals(target.modifierIds()))
-            transition.accept(previous, target, announce);
+        publishRoundChange(previous, announce);
         return true;
     }
 
@@ -430,9 +429,18 @@ public final class RotationManager {
         store.update(state);
         if (!state.overrideActive()) {
             active = automatic;
-            if (!previous.modifierIds().equals(active.activeSet().modifierIds()))
-                transition.accept(previous, active.activeSet(), announce);
+            publishRoundChange(previous, announce);
         }
+    }
+
+    public void onRoundChange(Consumer<WarzoneConfig.ActiveSet> listener) {
+        roundChange = listener;
+    }
+
+    private void publishRoundChange(WarzoneConfig.ActiveSet previous, boolean announce) {
+        roundChange.accept(previous);
+        if (!previous.modifierIds().equals(active.activeSet().modifierIds()))
+            transition.accept(previous, active.activeSet(), announce);
     }
 
     private Resolved resolve(WarzoneControlConfig.Entry entry, List<String> previousAutomatic) {

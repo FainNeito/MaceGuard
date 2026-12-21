@@ -92,7 +92,7 @@ class WarzoneModuleReloadHandoffTest {
         clearInvocations(blocks);
 
         var cartCleanup = mock(Runnable.class);
-        module.bindCartCleanup(cartCleanup);
+        module.bindCartCleanup(cartCleanup, () -> {});
         var tick = ArgumentCaptor.forClass(Runnable.class);
         verify(scheduler).runTaskTimer(eq(plugin), tick.capture(), eq(1L), eq(1L));
         assertTrue(module.cartFireActive());
@@ -102,7 +102,13 @@ class WarzoneModuleReloadHandoffTest {
         tick.getValue().run();
         assertFalse(module.cartFireActive());
         verify(blocks).clearCartFire();
-        verify(cartCleanup, never()).run(); // Do not retire ordinary carts merely for a source change.
+        // RotationManager publishes this separately from the cover/fire maintenance tick.
+        @SuppressWarnings("unchecked")
+        var roundChange = (ArgumentCaptor<java.util.function.Consumer<WarzoneConfig.ActiveSet>>)
+                (ArgumentCaptor<?>) ArgumentCaptor.forClass(java.util.function.Consumer.class);
+        verify(rotations).onRoundChange(roundChange.capture());
+        roundChange.getValue().accept(effects);
+        verify(cartCleanup).run();
 
         when(rotations.activeSelection()).thenReturn(namedCart);
         tick.getValue().run();
