@@ -19,11 +19,13 @@ import org.bukkit.entity.Vehicle;
 import org.bukkit.event.entity.EntityPlaceEvent;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.event.vehicle.VehicleMoveEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -75,13 +77,13 @@ class CartArtifactLifecycleTest {
         listener.onCartsEnded();
 
         verify(generations, times(2)).advance();
-        verify(module).bindCartCleanup(any(Runnable.class));
+        verify(module).bindCartCleanup(any(Runnable.class), any(Runnable.class));
         verify(cart).remove();
 
         ArgumentCaptor<Predicate<TemporaryBlock>> selected =
                 (ArgumentCaptor<Predicate<TemporaryBlock>>) (ArgumentCaptor<?>)
                         ArgumentCaptor.forClass(Predicate.class);
-        verify(temporary).clearMatching(selected.capture());
+        verify(temporary, times(2)).clearMatching(selected.capture());
         Predicate<TemporaryBlock> predicate = selected.getValue();
         TemporaryBlock ownedRail = block(true, TemporaryBlock.Kind.CART_RAIL);
         TemporaryBlock nonOwnedRail = block(false, TemporaryBlock.Kind.CART_RAIL);
@@ -125,10 +127,37 @@ class CartArtifactLifecycleTest {
         when(event.getPlayer()).thenReturn(player);
 
         harness.listener.activateLifecycle();
+        long placedAt = System.currentTimeMillis();
         harness.listener.onAcceptedCartPlace(event);
 
         verify(pdc).set(harness.key, PersistentDataType.LONG, 83L);
+        var deadline = ArgumentCaptor.forClass(Long.class);
+        var expiryKey = new NamespacedKey("maceguard", "warzone-cart-expires-at");
+        verify(pdc).set(org.mockito.ArgumentMatchers.eq(expiryKey),
+                org.mockito.ArgumentMatchers.eq(PersistentDataType.LONG), deadline.capture());
+        assertTrue(deadline.getValue() >= placedAt + 12_000);
+        assertTrue(deadline.getValue() <= System.currentTimeMillis() + 12_000);
         verify(cart, never()).remove();
+    }
+
+    @Test
+    void expiredCartIsRemovedWhenItsEntitiesLoad() {
+        LifecycleHarness harness = lifecycleHarness(true, 83L);
+        Entity cart = mock(Entity.class);
+        PersistentDataContainer pdc = mock(PersistentDataContainer.class);
+        EntitiesLoadEvent event = mock(EntitiesLoadEvent.class);
+        when(event.getEntities()).thenReturn(List.of(cart));
+        when(cart.getType()).thenReturn(EntityType.TNT_MINECART);
+        when(cart.getLocation()).thenReturn(harness.location);
+        when(cart.getPersistentDataContainer()).thenReturn(pdc);
+        when(pdc.get(harness.key, PersistentDataType.LONG)).thenReturn(83L);
+        var expiryKey = new NamespacedKey("maceguard", "warzone-cart-expires-at");
+        when(pdc.get(expiryKey, PersistentDataType.LONG)).thenReturn(System.currentTimeMillis() - 1);
+
+        harness.listener.activateLifecycle();
+        harness.listener.onCartEntitiesLoad(event);
+
+        verify(cart).remove();
     }
 
     @Test
@@ -216,6 +245,7 @@ class CartArtifactLifecycleTest {
         when(runtime.rotations()).thenReturn(rotations);
         when(rotations.active()).thenReturn(carts());
         when(runtime.appliesAt(location)).thenReturn(true);
+        when(module.cobwebLifetime(any(Duration.class), any(Location.class))).thenReturn(Duration.ofSeconds(12));
         when(generations.advance()).thenReturn(generationPersisted);
         when(generations.healthy()).thenReturn(generationPersisted);
         when(generations.generation()).thenReturn(generation);

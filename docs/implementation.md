@@ -27,3 +27,7 @@ CartCoverListener checks both the player's location and a two-block inset around
 Surface checks refuse vulnerable paths, farmland and adjacent cacti or chorus plants. A narrow fade veto protects grass and mycelium directly beneath owned stone without changing ordinary decay.
 
 The shared temporary-block service records CART_COVER entries with the owner UUID, maintains a main-thread owner count, and recovers through the existing synchronous admission journal. A chunk-local ownership receipt closes the separate chunk-save/snapshot commit window: on load, orphan receipts clear stone only, never non-stone replacements. Active receipts survive natural chunk reloads. Unavailable coordinates remain pending until the service sees their world/chunk again. Reload cleanup is bound to accepted replacements, not rejected candidates.
+
+## MG-WZ-CART-LIFETIME
+
+Rail admission uses the existing durable temporary-block deadline and original-block restoration. TNT minecarts persist a deadline alongside their generation tag. Loaded carts are checked once per second, and entity loading rejects elapsed or stale generation tags without forcing a chunk to load. The rotation manager publishes effective round changes separately from changed-modifier announcements, allowing cleanup before the next round accepts placements. Legacy rails with unlimited deadlines clear on plugin activation.

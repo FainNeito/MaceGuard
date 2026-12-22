@@ -63,3 +63,5 @@ Local EARS/state helpers are absent. Requirements and these task/evidence record
 - [x] Implement MG-WZ-WATER-CLEAR with durable ownership of bucket-placed sources and cleanup on the enabled-to-disabled transition.
 - [x] Verify Java 21 tests for accepted placement, failed admission, natural sources, and cleanup after chunk unload and restart.
 - [ ] Verify actual flow recession and modifier transitions on Paper with the supported WorldGuard build.
+
+- **MG-WZ-CART-LIFETIME:** Verify active-round expiry and same-modifier rotation cleanup on isolated Paper, with map rail and untagged TNT minecart controls.

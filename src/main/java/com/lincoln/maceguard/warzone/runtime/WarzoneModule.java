@@ -43,7 +43,8 @@ public final class WarzoneModule {
     private WarzonePlaceholderHook placeholder;
     private ReloadState pendingReloadState;
     private BukkitTask cartCleanupTask;
-    private boolean cartsPreviouslyActive;
+    private Runnable cartRoundCleanup;
+    private int cartExpiryTicks;
     private boolean coverPreviouslyActive;
     private boolean firePreviouslyActive;
 
@@ -220,6 +221,7 @@ public final class WarzoneModule {
         pendingReloadState = null;
         if (cartCleanupTask != null) cartCleanupTask.cancel();
         cartCleanupTask = null;
+        cartRoundCleanup = null;
         if (runtime != null) runtime.shutdown(pluginDisable);
         runtime = null;
         if (placeholder != null) placeholder.close();
@@ -230,16 +232,19 @@ public final class WarzoneModule {
      * Binds CARTS lifecycle cleanup after the owning MaceGuard runtime becomes authoritative.
      * Keeping the task on this module makes it follow both full-plugin and Warzone-only reloads.
      */
-    public void bindCartCleanup(Runnable cleanup) {
-        Objects.requireNonNull(cleanup, "cleanup");
+    public void bindCartCleanup(Runnable cleanup, Runnable expireCarts) {
+        cartRoundCleanup = Objects.requireNonNull(cleanup, "cleanup");
+        Objects.requireNonNull(expireCarts, "expireCarts");
+        bindCartRoundChange();
+        cartExpiryTicks = 0;
         if (cartCleanupTask != null) cartCleanupTask.cancel();
         coverPreviouslyActive = cartCoverActive();
         firePreviouslyActive = cartFireActive();
-        cartsPreviouslyActive = runtime != null && runtime.rotations().active().cartsAllowed();
         cartCleanupTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-            boolean active = runtime != null && runtime.rotations().active().cartsAllowed();
-            if (cartsPreviouslyActive && !active) cleanup.run();
-            cartsPreviouslyActive = active;
+            if (++cartExpiryTicks == 20) {
+                cartExpiryTicks = 0;
+                expireCarts.run();
+            }
             boolean coverActive = cartCoverActive();
             if (coverPreviouslyActive && !coverActive) temporaryBlocks.clearCartCover();
             coverPreviouslyActive = coverActive;
@@ -247,6 +252,15 @@ public final class WarzoneModule {
             if (firePreviouslyActive && !fireActive) temporaryBlocks.clearCartFire();
             firePreviouslyActive = fireActive;
         }, 1L, 1L);
+    }
+
+    private void bindCartRoundChange() {
+        if (runtime == null || cartRoundCleanup == null) return;
+        WarzoneRuntime owner = runtime;
+        owner.rotations().onRoundChange(previous -> {
+            if (runtime == owner && cartRoundCleanup != null && previous.cartsAllowed())
+                cartRoundCleanup.run();
+        });
     }
 
     /** An identical modifier set from a custom/other kit is not the Cart kit. */
@@ -311,7 +325,16 @@ public final class WarzoneModule {
                              boolean clearOldCobwebs) {
         if (old != null) old.releaseReloadState();
         runtime = replacement;
+        bindCartRoundChange();
         if (old != null) {
+            if (cartRoundCleanup != null && old.rotations().active().cartsAllowed()) {
+                var previous = old.rotations().state();
+                var current = replacement.rotations().state();
+                if (!old.rotations().activeSelection().equals(replacement.rotations().activeSelection())
+                        || (!previous.overrideActive()
+                        && !previous.automaticSlotIdentity().equals(current.automaticSlotIdentity())))
+                    cartRoundCleanup.run();
+            }
             try {
                 old.shutdown(false);
             } catch (RuntimeException ex) {
