@@ -504,6 +504,35 @@ class ExplosiveControlListenerTest {
         assertFalse(ExplosiveControlListener.isCartRail(Material.REDSTONE_WIRE));
     }
 
+    @Test void arrowOriginAndShooterMustBothBeInsideForCartCombat() {
+        CartHarness h = cartHarness();
+        var vehicle = mock(org.bukkit.entity.Vehicle.class);
+        var shot = mock(org.bukkit.entity.Arrow.class);
+        var shooter = mock(Player.class);
+        var outside = mock(org.bukkit.Location.class);
+        when(h.module.appliesAt(outside)).thenReturn(false);
+        var damage = mock(org.bukkit.event.vehicle.VehicleDamageEvent.class);
+        var combustion = mock(org.bukkit.event.entity.EntityCombustByEntityEvent.class);
+        when(vehicle.getType()).thenReturn(EntityType.TNT_MINECART);
+        when(vehicle.getLocation()).thenReturn(h.location);
+        when(shot.getShooter()).thenReturn(shooter);
+        when(damage.getVehicle()).thenReturn(vehicle);
+        when(damage.getAttacker()).thenReturn(shot);
+        when(combustion.getEntity()).thenReturn(vehicle);
+        when(combustion.getCombuster()).thenReturn(shot);
+        when(shooter.getLocation()).thenReturn(h.location);
+        when(shot.getOrigin()).thenReturn(h.location);
+        h.listener.onCartBoundaryDamage(damage);
+        verify(damage, never()).setCancelled(true);
+        when(shot.getOrigin()).thenReturn(outside);
+        h.listener.onCartBoundaryDamage(damage);
+        verify(damage).setCancelled(true);
+        when(shot.getOrigin()).thenReturn(h.location);
+        when(shooter.getLocation()).thenReturn(outside);
+        h.listener.onCartBoundaryCombustion(combustion);
+        verify(combustion).setCancelled(true);
+    }
+
     @Test void worldGuardRailGrantPreAllowsOnlyItsDelegateDecision() {
         CartHarness harness = cartHarness();
         Block placed = mock(Block.class);
@@ -517,6 +546,7 @@ class ExplosiveControlListenerTest {
         when(original.getPlayer()).thenReturn(player);
         when(original.isCancelled()).thenReturn(false);
         when(delegate.getOriginalEvent()).thenReturn(original);
+        when(player.getLocation()).thenReturn(harness.location);
         when(harness.worldGuard.blockPlaceAllowed(harness.location, player)).thenReturn(false);
 
         harness.listener.onWorldGuardCartBlockPlace(delegate);

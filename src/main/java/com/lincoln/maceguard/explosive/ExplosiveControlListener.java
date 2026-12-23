@@ -299,6 +299,7 @@ public final class ExplosiveControlListener implements Listener {
         if (original.isCancelled()) return;
         Location location = original.getBlockPlaced().getLocation();
         if (isCartRail(original.getBlockPlaced().getType()) && cartModifierActive(location)
+                && warzoneAppliesTo(original.getPlayer(), location)
                 && !worldGuard.blockPlaceAllowed(location, original.getPlayer())) event.setAllowed(true);
     }
 
@@ -344,7 +345,8 @@ public final class ExplosiveControlListener implements Listener {
             com.sk89q.worldguard.bukkit.event.entity.SpawnEntityEvent event) {
         if (event.getEffectiveType() != EntityType.TNT_MINECART) return;
         Player player = cartPlacementPlayer(event);
-        if (player == null || !cartModifierActive(event.getTarget()) || !cartPlacementReady()) return;
+        if (player == null || !cartModifierActive(event.getTarget())
+                || !warzoneAppliesTo(player, event.getTarget()) || !cartPlacementReady()) return;
         if (!worldGuard.vehiclePlaceAllowed(event.getTarget(), player)) event.setAllowed(true);
     }
 
@@ -459,6 +461,7 @@ public final class ExplosiveControlListener implements Listener {
 
         if (item.getType() == Material.TNT_MINECART && isCartRail(clicked.getType())
                 && cartModifierActive(clicked.getLocation()) && cartPlacementReady()
+                && warzoneAppliesTo(original.getPlayer(), clicked.getLocation())
                 && !worldGuard.vehiclePlaceAllowed(clicked.getLocation(), original.getPlayer())) {
             delegate.setAllowed(true);
             return;
@@ -609,7 +612,8 @@ public final class ExplosiveControlListener implements Listener {
         EntityType type = event.getEntityType();
         if (type == EntityType.TNT_MINECART && event.getPlayer() != null
                 && cartModifierActive(event.getEntity().getLocation())) {
-            if (!cartPlacementReady()) event.setCancelled(true);
+            if (!warzoneAppliesTo(event.getPlayer(), event.getEntity().getLocation())
+                    || !cartPlacementReady()) event.setCancelled(true);
             return;
         }
         if (event.isCancelled()) return;
@@ -1010,6 +1014,32 @@ public final class ExplosiveControlListener implements Listener {
     private boolean warzoneAppliesTo(Player player, Location target) {
         WarzoneModule module = warzoneModule();
         return module != null && module.appliesAt(player.getLocation()) && module.appliesAt(target);
+    }
+
+    // A WorldGuard grant is not required in every region. Reject cross-boundary
+    // attacks on managed carts even when another plugin permits vehicle damage.
+    private boolean outsideCartAttack(Entity target, Entity source) {
+        if (target.getType() != EntityType.TNT_MINECART || !cartModifierActive(target.getLocation())
+                || !isCurrentCartArtifact(target)) return false;
+        if (source instanceof Player attacker) return !warzoneAppliesTo(attacker, target.getLocation());
+        if (source instanceof org.bukkit.entity.Projectile shot && shot.getShooter() instanceof Player shooter) {
+            Location origin = shot.getOrigin();
+            return !warzoneAppliesTo(shooter, target.getLocation())
+                    || (origin != null && !warzoneModule().appliesAt(origin));
+        }
+        return false;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCartBoundaryDamage(VehicleDamageEvent event) {
+        if (outsideCartAttack(event.getVehicle(), event.getAttacker())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCartBoundaryCombustion(EntityCombustByEntityEvent event) {
+        if (outsideCartAttack(event.getEntity(), event.getCombuster())) event.setCancelled(true);
     }
 
     private static Player flameArrowShooter(Entity source) {

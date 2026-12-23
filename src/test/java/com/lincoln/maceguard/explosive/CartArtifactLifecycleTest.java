@@ -43,6 +43,26 @@ import static org.mockito.Mockito.when;
 
 class CartArtifactLifecycleTest {
     @Test
+    void outsidePlayerCannotPlaceCartAcrossBoundary() {
+        LifecycleHarness harness = lifecycleHarness(true, 77L);
+        Entity cart = mock(Entity.class);
+        Player player = mock(Player.class);
+        Location outside = mock(Location.class);
+        when(player.getLocation()).thenReturn(outside);
+        EntityPlaceEvent event = mock(EntityPlaceEvent.class);
+        when(cart.getLocation()).thenReturn(harness.location);
+        when(event.getEntityType()).thenReturn(EntityType.TNT_MINECART);
+        when(event.getEntity()).thenReturn(cart);
+        when(event.getPlayer()).thenReturn(player);
+        harness.listener.activateLifecycle();
+        harness.listener.onEntityPlace(event);
+        verify(event).setCancelled(true);
+        when(player.getLocation()).thenReturn(harness.location);
+        org.mockito.Mockito.clearInvocations(event);
+        harness.listener.onEntityPlace(event);
+        verify(event, never()).setCancelled(true);
+    }
+    @Test
     @SuppressWarnings("unchecked")
     void cartsEndRestoresOnlyOwnedRailsAndRemovesTaggedLoadedCarts() {
         MaceGuardPlugin plugin = mock(MaceGuardPlugin.class);
@@ -98,6 +118,7 @@ class CartArtifactLifecycleTest {
         LifecycleHarness harness = lifecycleHarness(false, 77L);
         Entity cart = mock(Entity.class);
         Player player = mock(Player.class);
+        when(player.getLocation()).thenReturn(harness.location);
         EntityPlaceEvent event = mock(EntityPlaceEvent.class);
         when(cart.getType()).thenReturn(EntityType.TNT_MINECART);
         when(cart.getLocation()).thenReturn(harness.location);
@@ -242,6 +263,7 @@ class CartArtifactLifecycleTest {
         when(plugin.getServer()).thenReturn(server);
         when(server.getWorlds()).thenReturn(List.of());
         when(module.runtime()).thenReturn(runtime);
+        when(module.appliesAt(location)).thenReturn(true);
         when(runtime.rotations()).thenReturn(rotations);
         when(rotations.active()).thenReturn(carts());
         when(runtime.appliesAt(location)).thenReturn(true);
