@@ -48,6 +48,23 @@ class CombatCarryoverRestrictionTest {
                         .material(playerId, Material.MACE, false, false, true, true).result());
     }
 
+    @Test void arenaRulesStayLocalAndDoNotReplaceWarzoneCarryover() {
+        var open = new WarzoneConfig.ActiveSet(List.of(), "open", "", Set.of(), Map.of(), Set.of(), Map.of());
+        var locked = new WarzoneConfig.ActiveSet(List.of("mace-disabled"), "SMP", "",
+                Set.of(), Map.of(mace, disabled), Set.of(), Map.of(mace, disabled));
+        var rules = new RestrictionService(() -> locked, new CooldownService(() -> 0L), id -> true,
+                id -> id.equals(playerId) ? open : locked, target -> locked);
+        assertEquals(RestrictionDecision.Result.UNRESTRICTED,
+                rules.material(playerId, Material.MACE, false, true, false).result());
+        assertEquals(RestrictionDecision.Result.DISABLED,
+                rules.material(UUID.randomUUID(), Material.MACE, false, true, false).result());
+        assertEquals(RestrictionDecision.Result.DISABLED,
+                rules.material(playerId, Material.MACE, false, false, false).result());
+        assertEquals(RestrictionDecision.Result.DISABLED, rules.targetDisable(playerId, Material.MACE, null).result());
+        assertEquals(RestrictionDecision.Result.UNRESTRICTED,
+                rules.targetDisable(playerId, Material.DIAMOND_SWORD, null).result());
+    }
+
     @Test void bypassAlwaysWins() {
         assertEquals(RestrictionDecision.Result.UNRESTRICTED,
                 service(true, Map.of(mace, disabled))

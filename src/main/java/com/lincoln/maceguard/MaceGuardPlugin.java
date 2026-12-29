@@ -77,6 +77,55 @@ public final class MaceGuardPlugin extends JavaPlugin {
         stopRuntime(current, true, true, true);
     }
 
+    private org.bukkit.plugin.Plugin kothOwner;
+    private java.util.function.Function<org.bukkit.Location, String> kothProvider;
+
+    /** Local combat overlay only. Never grant access to rotation or reset controls. */
+    public java.util.function.Predicate<org.bukkit.event.block.BlockPlaceEvent> registerKothRotation(
+            org.bukkit.plugin.Plugin owner,
+            java.util.function.Function<org.bukkit.Location, String> provider) {
+        if (owner == null || !"EnthusiaKOTH".equals(owner.getName()) || provider == null
+                || getServer().getPluginManager().getPlugin("EnthusiaKOTH") != owner
+                || runtime == null || runtime.warzone() == null || runtime.warzone().runtime() == null
+                || !runtime.warzone().runtime().supportsKoth()) return null;
+        kothOwner = owner;
+        kothProvider = provider;
+        return this::temporaryKothPlacement;
+    }
+
+    // This never un-cancels an event. The ordinary protection and admission listeners
+    // still veto unsafe placements and roll back any that cannot be tracked.
+    private boolean temporaryKothPlacement(org.bukkit.event.block.BlockPlaceEvent event) {
+        if (!isEnabled() || runtime == null || !runtime.settings().enabled() || !runtime.settings().validSchema()
+                || event.isCancelled() || event instanceof org.bukkit.event.block.BlockMultiPlaceEvent
+                || !event.getBlockReplacedState().getType().isAir()) return false;
+        var target = event.getBlockPlaced().getLocation();
+        var actor = event.getPlayer().getLocation();
+        var kit = kothKitAt(target);
+        if (kit == null || !kit.equals(kothKitAt(actor))) return false;
+        var zone = runtime.warzone().runtime();
+        if (zone == null || !zone.supportsKoth() || !zone.appliesAt(target) || !zone.appliesAt(actor)
+                || runtime.blockPolicyResolver().resolve(target).referenced()) return false;
+        var rules = zone.rulesAt(target);
+        return switch (event.getBlockPlaced().getType()) {
+            case COBWEB -> rules.cobwebsAllowed() && runtime.worldGuard().warzoneCobwebsAllowed(target);
+            case RAIL, POWERED_RAIL, DETECTOR_RAIL, ACTIVATOR_RAIL -> rules.cartsAllowed();
+            default -> false;
+        };
+    }
+
+    public String kothKitAt(org.bukkit.Location location) {
+        if (kothOwner == null || !kothOwner.isEnabled()) return null;
+        try {
+            return kothProvider.apply(location);
+        } catch (RuntimeException failure) {
+            kothOwner = null;
+            kothProvider = null;
+            getLogger().warning("KOTH provider failed. Restoring Warzone rules: " + failure);
+            return null;
+        }
+    }
+
     public PluginRuntime runtime() { return runtime; }
     public boolean isFeatureEnabled() {
         return runtime != null && runtime.settings().enabled();

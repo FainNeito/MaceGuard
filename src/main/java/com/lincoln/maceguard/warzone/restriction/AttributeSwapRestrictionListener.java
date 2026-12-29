@@ -395,7 +395,7 @@ public final class AttributeSwapRestrictionListener implements Listener {
         boolean actorInside = runtime.region().contains(player.getLocation());
         boolean actorExcluded = runtime.region().exclusionAt(player.getLocation()) != null;
         boolean targetInside = runtime.region().contains(targetLocation);
-        WarzoneConfig.ActiveSet active = runtime.rotations().active();
+        WarzoneConfig.ActiveSet active = runtime.rulesAt(player.getLocation());
         Map<RestrictionTarget, WarzoneConfig.Restriction> effective;
         if (actorInside || targetInside) effective = active.restrictions();
         else if (!actorExcluded && runtime.combatScopes().carryoverEligible(player))

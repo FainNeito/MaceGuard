@@ -54,10 +54,10 @@ class WarzoneWaterBucketTest {
         f.listener.onWorldGuardCobwebEscapePlace(f.place);
         verify(f.place, never()).setAllowed(true);
         when(f.warzone.appliesAt(f.target.getLocation())).thenReturn(true);
-        when(f.warzone.runtime().rotations().active()).thenReturn(active(false));
+        when(f.warzone.runtime().rulesAt(org.mockito.ArgumentMatchers.any())).thenReturn(active(false));
         f.listener.onWorldGuardCobwebEscapePlace(f.place);
         verify(f.place, never()).setAllowed(true);
-        when(f.warzone.runtime().rotations().active()).thenReturn(active(true));
+        when(f.warzone.runtime().rulesAt(org.mockito.ArgumentMatchers.any())).thenReturn(active(true));
         when(f.policies.resolve(f.target.getLocation())).thenReturn(
                 new BlockPolicyResolver.Resolution("scope", "missing", null, true,
                         "region", false, BlockPolicyResolver.Status.REFERENCED_POLICY_MISSING));
@@ -81,7 +81,7 @@ class WarzoneWaterBucketTest {
     }
     @Test void disabledCobwebsDoNotGrantPlacement() {
         Fixture f = fixture();
-        when(f.warzone.runtime().rotations().active()).thenReturn(active(false));
+        when(f.warzone.runtime().rulesAt(org.mockito.ArgumentMatchers.any())).thenReturn(active(false));
         assertDoesNotThrow(f::assertDenied);
     }
     @Test void safeZoneDestinationDoesNotGrantPlacement() {
@@ -152,7 +152,7 @@ class WarzoneWaterBucketTest {
         WarzoneModule warzone = mock(WarzoneModule.class, RETURNS_DEEP_STUBS);
         when(warzone.appliesAt(actor)).thenReturn(true);
         when(warzone.appliesAt(destination)).thenReturn(true);
-        when(warzone.runtime().rotations().active()).thenReturn(active(true));
+        when(warzone.runtime().rulesAt(org.mockito.ArgumentMatchers.any())).thenReturn(active(true));
         TemporaryBlockService temporary = mock(TemporaryBlockService.class);
         MaceGuardConfig config = new MaceGuardConfig(true, true, false, 0,
                 new MaceGuardConfig.TemporarySettings(60, Set.of("AIR"), 10_000),

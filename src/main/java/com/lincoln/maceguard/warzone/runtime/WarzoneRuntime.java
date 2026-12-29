@@ -27,6 +27,9 @@ import com.lincoln.maceguard.warzone.restriction.RestrictionService;
 import com.lincoln.maceguard.warzone.restriction.RestrictionTarget;
 import com.lincoln.maceguard.warzone.restriction.VisualCooldownService;
 import com.lincoln.maceguard.warzone.rotation.ModifierSelector;
+import com.lincoln.maceguard.warzone.rotation.ActiveSelection;
+import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
+import com.lincoln.maceguard.MaceGuardPlugin;
 import com.lincoln.maceguard.warzone.rotation.RotationManager;
 import com.lincoln.maceguard.warzone.rotation.RotationState;
 import com.lincoln.maceguard.warzone.rotation.WarzoneStateStore;
@@ -54,6 +57,7 @@ import java.util.random.RandomGenerator;
 
 public final class WarzoneRuntime {
     private final JavaPlugin plugin;
+    private final KothRotation<ActiveSelection> koth;
     private final TemporaryBlockService temporaryBlocks;
     private final WarzoneControlConfig controlConfig;
     private final WarzoneConfig config;
@@ -124,6 +128,8 @@ public final class WarzoneRuntime {
         this.visualCooldowns = new VisualCooldownService(plugin.getServer(), clock::millis,
                 () -> plugin.getServer().getCurrentTick());
         this.rotations = new RotationManager(controlConfig, store, clock, random, this::transition, this::warning);
+        this.koth = new KothRotation<>(id ->
+                new ActiveSelection(SelectionSourceType.KIT, id, rotations.previewKit(id), false));
         this.messages.bind(rotations);
         this.guis = new WarzoneGuiManager(plugin, this);
         this.combatLogX = CombatLogXGatewayFactory.discover(plugin);
@@ -141,7 +147,7 @@ public final class WarzoneRuntime {
         this.stasisPearlListener = new StasisPearlListener(combatScopes, pearls, messages,
                 config.combat().stasis().minimumAge());
         this.restrictions = new RestrictionService(rotations::active, cooldowns,
-                combatScopes::carryoverEligible);
+                combatScopes::carryoverEligible, this::playerRules, this::rulesAt);
         this.restrictionListener = new ItemRestrictionListener(plugin, restrictions, combatScopes,
                 cooldowns, visualCooldowns, region, messages, rotations::active,
                 new LungeVelocityGate(System::nanoTime, Duration.ofMillis(250)));
@@ -282,6 +288,24 @@ public final class WarzoneRuntime {
         return Map.copyOf(result);
     }
 
+    public boolean supportsKoth() { return gameplayScopeActive() && koth.ready(); }
+
+    public ActiveSelection selectionAt(Location location) {
+        ActiveSelection weekly = rotations.activeSelection();
+        if (location == null || !(plugin instanceof MaceGuardPlugin guard)) return weekly;
+        String kit = guard.kothKitAt(location);
+        return kit != null && appliesAt(location) ? koth.resolve(kit, weekly) : weekly;
+    }
+
+    public WarzoneConfig.ActiveSet rulesAt(Location location) {
+        return selectionAt(location).activeSet();
+    }
+
+    private WarzoneConfig.ActiveSet playerRules(java.util.UUID id) {
+        Player player = plugin.getServer().getPlayer(id);
+        return player == null ? rotations.active() : rulesAt(player.getLocation());
+    }
+
     public boolean gameplayScopeActive() {
         return config.enabled() && region.fullyResolved();
     }
@@ -293,7 +317,8 @@ public final class WarzoneRuntime {
     public CobwebDecision cobwebDecision(Player player, Location location) {
         if (!appliesAt(location) || player.hasPermission("warzonerotator.bypass"))
             return CobwebDecision.permit();
-        if (!rotations.active().cobwebsAllowed()) return CobwebDecision.unavailable();
+        if (!rulesAt(location).cobwebsAllowed() || !rulesAt(player.getLocation()).cobwebsAllowed())
+            return CobwebDecision.unavailable();
         RestrictionDecision restriction = restrictions.material(player.getUniqueId(), Material.COBWEB,
                 false, true, false);
         return restriction.denied() ? CobwebDecision.restricted(restriction)

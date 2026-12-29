@@ -329,7 +329,8 @@ public final class CobwebListener implements Listener {
                 || !warzone.appliesAt(player.getLocation())
                 || !warzone.appliesAt(target.getLocation())) return false;
         var runtime = warzone.runtime();
-        return runtime != null && runtime.rotations().active().cobwebsAllowed();
+        return runtime != null && runtime.rulesAt(player.getLocation()).cobwebsAllowed()
+                && runtime.rulesAt(target.getLocation()).cobwebsAllowed();
     }
 
     private Block bucketTarget(PlayerBucketEmptyEvent event) {

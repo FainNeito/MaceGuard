@@ -248,12 +248,12 @@ public final class ExplosiveControlListener implements Listener {
         if (!cartModifierActive(target.getLocation())) return false;
         WarzoneRuntime active = warzoneRuntime();
         if (active == null) return false;
-        var selection = active.rotations().activeSelection();
+        var selection = active.selectionAt(target.getLocation());
         if (selection == null || selection.sourceType() != SelectionSourceType.KIT
                 || !"cart".equals(selection.sourceId()) || !selection.activeSet().cartsAllowed()) return false;
         String id = active.config().region().id();
         Location actor = player.getLocation();
-        return active.appliesAt(actor)
+        return active.appliesAt(actor) && cartModifierActive(actor)
                 && (support == null || active.appliesAt(support.getLocation())
                         && worldGuard.cartFireInterior(support.getLocation(), id))
                 && worldGuard.cartFireInterior(actor, id)
@@ -299,7 +299,7 @@ public final class ExplosiveControlListener implements Listener {
         if (original.isCancelled()) return;
         Location location = original.getBlockPlaced().getLocation();
         if (isCartRail(original.getBlockPlaced().getType()) && cartModifierActive(location)
-                && warzoneAppliesTo(original.getPlayer(), location)
+                && cartAppliesTo(original.getPlayer(), location)
                 && !worldGuard.blockPlaceAllowed(location, original.getPlayer())) event.setAllowed(true);
     }
 
@@ -311,7 +311,7 @@ public final class ExplosiveControlListener implements Listener {
         Block flame = original.getBlock();
         Location location = flame.getLocation();
         Player player = original.getPlayer();
-        if (!cartModifierActive(location) || !warzoneAppliesTo(player, location)
+        if (!cartModifierActive(location) || !cartAppliesTo(player, location)
                 || !needsCartFlintFireGrant(event, location, player)) return;
         if (flame.getType() == Material.AIR && cartFlintLocation(player, null, flame))
             rememberCartFlintGrant(cartFlintIgnitionGrants, player, flame, null, event);
@@ -346,7 +346,7 @@ public final class ExplosiveControlListener implements Listener {
         if (event.getEffectiveType() != EntityType.TNT_MINECART) return;
         Player player = cartPlacementPlayer(event);
         if (player == null || !cartModifierActive(event.getTarget())
-                || !warzoneAppliesTo(player, event.getTarget()) || !cartPlacementReady()) return;
+                || !cartAppliesTo(player, event.getTarget()) || !cartPlacementReady()) return;
         if (!worldGuard.vehiclePlaceAllowed(event.getTarget(), player)) event.setAllowed(true);
     }
 
@@ -362,7 +362,7 @@ public final class ExplosiveControlListener implements Listener {
                 ? original.getPlayer().getInventory().getItemInMainHand()
                 : original.getPlayer().getInventory().getItemInOffHand();
         if (item.getType() == Material.FLINT_AND_STEEL
-                && warzoneAppliesTo(original.getPlayer(), event.getTarget())) {
+                && cartAppliesTo(original.getPlayer(), event.getTarget())) {
             event.setAllowed(true);
         }
     }
@@ -385,6 +385,7 @@ public final class ExplosiveControlListener implements Listener {
                 || original.isCancelled()) return false;
         Player shooter = flameArrowShooter(original.getCombuster());
         return shooter != null && warzoneAppliesTo(shooter, event.getTarget())
+                && (event.getEntity() instanceof Player || cartModifierActive(shooter.getLocation()))
                 && flameArrowTargetAllowed(event.getEntity(), event.getTarget());
     }
 
@@ -424,7 +425,7 @@ public final class ExplosiveControlListener implements Listener {
         VehicleDamageEvent original = (VehicleDamageEvent) event.getOriginalEvent();
         Player player = original.getAttacker() instanceof Player attacker
                 ? attacker : flameArrowShooter(original.getAttacker());
-        if (player == null || !warzoneAppliesTo(player, event.getTarget())) return;
+        if (player == null || !cartAppliesTo(player, event.getTarget())) return;
         if (!worldGuard.vehicleDestroyAllowed(event.getTarget(), player)) event.setAllowed(true);
     }
 
@@ -461,7 +462,7 @@ public final class ExplosiveControlListener implements Listener {
 
         if (item.getType() == Material.TNT_MINECART && isCartRail(clicked.getType())
                 && cartModifierActive(clicked.getLocation()) && cartPlacementReady()
-                && warzoneAppliesTo(original.getPlayer(), clicked.getLocation())
+                && cartAppliesTo(original.getPlayer(), clicked.getLocation())
                 && !worldGuard.vehiclePlaceAllowed(clicked.getLocation(), original.getPlayer())) {
             delegate.setAllowed(true);
             return;
@@ -535,7 +536,7 @@ public final class ExplosiveControlListener implements Listener {
                 || isInteractableMaterial(material) && !isIgnitableDecoration(material)) return false;
         Location fire = clicked.getRelative(original.getBlockFace()).getLocation();
         return cartModifierActive(clicked.getLocation()) && cartModifierActive(fire)
-                && warzoneAppliesTo(original.getPlayer(), fire);
+                && cartAppliesTo(original.getPlayer(), fire);
     }
 
     private boolean isFlintBlockUse(PlayerInteractEvent original) {
@@ -612,7 +613,7 @@ public final class ExplosiveControlListener implements Listener {
         EntityType type = event.getEntityType();
         if (type == EntityType.TNT_MINECART && event.getPlayer() != null
                 && cartModifierActive(event.getEntity().getLocation())) {
-            if (!warzoneAppliesTo(event.getPlayer(), event.getEntity().getLocation())
+            if (!cartAppliesTo(event.getPlayer(), event.getEntity().getLocation())
                     || !cartPlacementReady()) event.setCancelled(true);
             return;
         }
@@ -1001,7 +1002,7 @@ public final class ExplosiveControlListener implements Listener {
         if (cartGenerations != null && !lifecycleActive) return false;
         WarzoneRuntime runtime = warzoneRuntime();
         return runtime != null && runtime.appliesAt(location)
-                && runtime.rotations().active().cartsAllowed();
+                && runtime.rulesAt(location).cartsAllowed();
     }
 
     private WarzoneRuntime warzoneRuntime() {
@@ -1016,16 +1017,21 @@ public final class ExplosiveControlListener implements Listener {
         return module != null && module.appliesAt(player.getLocation()) && module.appliesAt(target);
     }
 
+    private boolean cartAppliesTo(Player player, Location target) {
+        return warzoneAppliesTo(player, target)
+                && cartModifierActive(player.getLocation()) && cartModifierActive(target);
+    }
+
     // A WorldGuard grant is not required in every region. Reject cross-boundary
     // attacks on managed carts even when another plugin permits vehicle damage.
     private boolean outsideCartAttack(Entity target, Entity source) {
         if (target.getType() != EntityType.TNT_MINECART || !cartModifierActive(target.getLocation())
                 || !isCurrentCartArtifact(target)) return false;
-        if (source instanceof Player attacker) return !warzoneAppliesTo(attacker, target.getLocation());
+        if (source instanceof Player attacker) return !cartAppliesTo(attacker, target.getLocation());
         if (source instanceof org.bukkit.entity.Projectile shot && shot.getShooter() instanceof Player shooter) {
             Location origin = shot.getOrigin();
-            return !warzoneAppliesTo(shooter, target.getLocation())
-                    || (origin != null && !warzoneModule().appliesAt(origin));
+            return !cartAppliesTo(shooter, target.getLocation())
+                    || (origin != null && !cartModifierActive(origin));
         }
         return false;
     }

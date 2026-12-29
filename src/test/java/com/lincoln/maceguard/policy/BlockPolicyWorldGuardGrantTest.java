@@ -186,6 +186,7 @@ class BlockPolicyWorldGuardGrantTest {
             RotationManager rotations = mock(RotationManager.class);
             when(warzone.runtime()).thenReturn(runtime);
             when(runtime.rotations()).thenReturn(rotations);
+            when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
             when(rotations.active()).thenReturn(new WarzoneConfig.ActiveSet(
                     List.of(), "Test", "Test", activeCobwebs
                     ? Set.of(WarzoneConfig.Effect.COBWEBS) : Set.of(), Map.of()));
@@ -345,6 +346,7 @@ class BlockPolicyWorldGuardGrantTest {
         when(warzone.runtime()).thenReturn(runtime);
         when(runtime.appliesAt(any(Location.class))).thenReturn(true);
         when(runtime.rotations()).thenReturn(rotations);
+        when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
         when(rotations.active()).thenReturn(active);
         return warzone;
     }
