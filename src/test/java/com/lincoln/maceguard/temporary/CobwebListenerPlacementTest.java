@@ -342,6 +342,7 @@ class CobwebListenerPlacementTest {
                 mock(com.lincoln.maceguard.warzone.rotation.RotationManager.class);
         when(warzone.runtime()).thenReturn(runtime);
         when(runtime.rotations()).thenReturn(rotations);
+        when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
         when(rotations.active()).thenReturn(new com.lincoln.maceguard.warzone.config.WarzoneConfig.ActiveSet(
                 java.util.List.of("cobwebs"), "Cobwebs", "", Set.of(
                 com.lincoln.maceguard.warzone.config.WarzoneConfig.Effect.COBWEBS), Map.of()));

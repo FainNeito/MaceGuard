@@ -254,6 +254,8 @@ public final class ItemRestrictionListener implements Listener {
         Material material = player.getInventory().getItemInMainHand().getType();
         boolean targetInside = region.contains(event.getEntity().getLocation());
         RestrictionDecision itemDecision = materialDecision(player, material, targetInside);
+        if (!itemDecision.denied() && targetInside && !bypass(player))
+            itemDecision = restrictions.targetDisable(player.getUniqueId(), material, event.getEntity().getLocation());
         if (itemDecision.denied()) {
             event.setCancelled(true);
             messages.denial(player, itemDecision, material);
@@ -282,6 +284,10 @@ public final class ItemRestrictionListener implements Listener {
                 attempt.sourceInside(), targetInside, attempt.sourceExcluded());
         RestrictionDecision denial = itemDecision.denied() ? itemDecision
                 : damageDecision.denied() ? damageDecision : null;
+        if (denial == null && targetInside && !bypass) {
+            var targetRule = restrictions.targetDisable(attempt.playerId(), attempt.material(), event.getEntity().getLocation());
+            if (targetRule.denied()) denial = targetRule;
+        }
         if (denial == null) return;
         event.setCancelled(true);
         spearProjectiles.remove(projectile.getUniqueId(), System.nanoTime());

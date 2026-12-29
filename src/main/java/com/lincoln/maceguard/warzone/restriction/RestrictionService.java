@@ -7,11 +7,15 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import org.bukkit.Location;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public final class RestrictionService {
     private final Supplier<WarzoneConfig.ActiveSet> activeSet;
+    private final Function<UUID, WarzoneConfig.ActiveSet> playerRules;
+    private final Function<Location, WarzoneConfig.ActiveSet> locationRules;
     private final CooldownService cooldowns;
     private final Predicate<UUID> carryoverEligible;
 
@@ -21,6 +25,14 @@ public final class RestrictionService {
 
     public RestrictionService(Supplier<WarzoneConfig.ActiveSet> activeSet, CooldownService cooldowns,
                               Predicate<UUID> carryoverEligible) {
+        this(activeSet, cooldowns, carryoverEligible, ignored -> activeSet.get(), ignored -> activeSet.get());
+    }
+
+    public RestrictionService(Supplier<WarzoneConfig.ActiveSet> activeSet, CooldownService cooldowns,
+                              Predicate<UUID> carryoverEligible, Function<UUID, WarzoneConfig.ActiveSet> playerRules,
+                              Function<Location, WarzoneConfig.ActiveSet> locationRules) {
+        this.playerRules = playerRules;
+        this.locationRules = locationRules;
         this.activeSet = activeSet;
         this.cooldowns = cooldowns;
         this.carryoverEligible = carryoverEligible;
@@ -115,10 +127,22 @@ public final class RestrictionService {
 
     private Map<RestrictionTarget, WarzoneConfig.Restriction> restrictionsFor(
             UUID playerId, boolean actorInside, boolean targetInside, boolean actorExcluded) {
+        if (actorInside) return playerRules.apply(playerId).restrictions();
         WarzoneConfig.ActiveSet current = activeSet.get();
-        if (actorInside || targetInside) return current.restrictions();
+        if (targetInside) return current.restrictions();
         if (actorExcluded) return Map.of();
         return carryoverEligible.test(playerId) ? current.carriedRestrictions() : Map.of();
+    }
+
+    // A permitted weapon outside the hill cannot bypass a disable on the other side.
+    RestrictionDecision targetDisable(UUID player, Material material, Location target) {
+        for (var rule : locationRules.apply(target).restrictions().values()) {
+            if (rule.mode() == RestrictionMode.DISABLED &&
+                    ((!rule.target().effectOnly() && rule.target().matches(material))
+                    || (rule.target() == RestrictionTarget.SPEAR_DAMAGE && RestrictionTarget.isSpear(material))))
+                return decide(player, rule);
+        }
+        return RestrictionDecision.unrestricted();
     }
 
     private RestrictionDecision decide(UUID playerId, WarzoneConfig.Restriction restriction) {

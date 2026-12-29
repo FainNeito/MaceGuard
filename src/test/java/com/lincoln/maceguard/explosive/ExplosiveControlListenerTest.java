@@ -801,6 +801,8 @@ class ExplosiveControlListenerTest {
         when(module.appliesAt(any(Location.class))).thenReturn(true);
         when(runtime.appliesAt(location)).thenReturn(true);
         when(runtime.rotations()).thenReturn(rotations);
+        when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
+        when(runtime.selectionAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.activeSelection());
         when(rotations.active()).thenReturn(active);
 
         return new CartHarness(org.mockito.Mockito.spy(new ExplosiveControlListener(plugin, worldGuard, entity -> false)),

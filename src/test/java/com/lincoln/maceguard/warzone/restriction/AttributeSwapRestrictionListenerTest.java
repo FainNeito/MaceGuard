@@ -169,6 +169,7 @@ class AttributeSwapRestrictionListenerTest {
         when(module.runtime()).thenReturn(runtime);
         when(runtime.region()).thenReturn(region);
         when(runtime.rotations()).thenReturn(rotations);
+        when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
         when(runtime.messages()).thenReturn(messages);
         when(runtime.cooldowns()).thenReturn(cooldowns);
         when(player.getUniqueId()).thenReturn(playerId);

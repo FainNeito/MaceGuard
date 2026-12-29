@@ -313,7 +313,7 @@ public final class BlockPolicyListener implements Listener {
     private boolean cartsActiveAt(Location location) {
         if (warzone == null || warzone.runtime() == null) return false;
         var runtime = warzone.runtime();
-        return runtime.appliesAt(location) && runtime.rotations().active().cartsAllowed();
+        return runtime.appliesAt(location) && runtime.rulesAt(location).cartsAllowed();
     }
 
     private static boolean worldGuardGlobalLighterBlocked(Location location, Player player) {
@@ -375,7 +375,8 @@ public final class BlockPolicyListener implements Listener {
         if (warzone == null || !eligibleWarzoneWaterFlow(sourceBlock, source, target,
                 createsInfiniteWaterSource)) return false;
         var runtime = warzone.runtime();
-        return runtime != null && runtime.rotations().active().cobwebsAllowed()
+        return runtime != null && runtime.rulesAt(sourceBlock.getLocation()).cobwebsAllowed()
+                && runtime.rulesAt(targetBlock.getLocation()).cobwebsAllowed()
                 && warzone.appliesAt(sourceBlock.getLocation())
                 && warzone.appliesAt(targetBlock.getLocation());
     }

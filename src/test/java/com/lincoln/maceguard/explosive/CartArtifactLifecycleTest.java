@@ -84,6 +84,7 @@ class CartArtifactLifecycleTest {
         when(world.getEntities()).thenReturn(List.of(), List.of(cart));
         when(module.runtime()).thenReturn(runtime);
         when(runtime.rotations()).thenReturn(rotations);
+        when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
         when(rotations.active()).thenReturn(carts());
         when(generations.advance()).thenReturn(true);
         when(generations.healthy()).thenReturn(true);
@@ -265,6 +266,7 @@ class CartArtifactLifecycleTest {
         when(module.runtime()).thenReturn(runtime);
         when(module.appliesAt(location)).thenReturn(true);
         when(runtime.rotations()).thenReturn(rotations);
+        when(runtime.rulesAt(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> rotations.active());
         when(rotations.active()).thenReturn(carts());
         when(runtime.appliesAt(location)).thenReturn(true);
         when(module.cobwebLifetime(any(Duration.class), any(Location.class))).thenReturn(Duration.ofSeconds(12));
