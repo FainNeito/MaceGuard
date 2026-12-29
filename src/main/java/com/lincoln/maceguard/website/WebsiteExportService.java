@@ -28,6 +28,8 @@ public final class WebsiteExportService implements AutoCloseable {
     private final WebsiteReadGate reads=new WebsiteReadGate();
     private URI endpoint;
     private String secret;
+    private CommunityFeedPublisher bounties;
+    private CommunityFeedPublisher votes;
     public WebsiteExportService(MaceGuardPlugin plugin) { this.plugin=plugin; }
     public void start() {
         try {
@@ -35,7 +37,9 @@ public final class WebsiteExportService implements AutoCloseable {
             if(!settings.getBoolean("enabled",false))return;
             int seconds=configure(settings);
             client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).followRedirects(HttpClient.Redirect.NEVER).build();
-            task=plugin.getServer().getScheduler().runTaskTimer(plugin,this::publish,20L,seconds*20L);
+            if(settings.getBoolean("bounties",true))bounties=feed("bounty");
+            if(settings.getBoolean("monthly-votes",true))votes=feed("vote");
+            task=plugin.getServer().getScheduler().runTaskTimer(plugin,this::publishAll,20L,seconds*20L);
             plugin.getLogger().info("Warzone website export scheduled every "+seconds+" seconds.");
         } catch(Exception error) {
             plugin.getLogger().warning("Website export disabled. Check endpoint, interval and Warzone signing key or environment.");
@@ -55,6 +59,29 @@ public final class WebsiteExportService implements AutoCloseable {
         int seconds=settings.getInt("interval-seconds",300);
         if(seconds<60||seconds>3600)throw new IllegalArgumentException("Invalid export interval");
         return seconds;
+    }
+    private CommunityFeedPublisher feed(String name) {
+        return new CommunityFeedPublisher(name,
+                work->plugin.getServer().getScheduler().runTaskAsynchronously(plugin,work),
+                body->sendBody(body).thenApply(HttpResponse::statusCode),message->plugin.getLogger().info(message));
+    }
+    private void publishAll() {
+        publish();
+        publishBounties();
+        publishVotes();
+    }
+    private void publishBounties() {
+        var source=plugin.getServer().getPluginManager().getPlugin("NotBounties");
+        if(bounties==null||source==null||!source.isEnabled())return;
+        try {
+            var snapshot=PublicCommunityFeeds.captureBounties(source,System.currentTimeMillis());
+            bounties.publish(()->gson.toJson(snapshot));
+        } catch(ReflectiveOperationException|RuntimeException|LinkageError unavailable) { bounties.unavailable(); }
+    }
+    private void publishVotes() {
+        var source=plugin.getServer().getPluginManager().getPlugin("EnthusiaVotes");
+        if(votes==null||source==null||!source.isEnabled())return;
+        votes.publish(()->gson.toJson(PublicCommunityFeeds.captureVotes(source,System.currentTimeMillis())));
     }
     private boolean busy() {
         return closed||pending!=null&&!pending.isDone()||reads.busy();
@@ -107,6 +134,8 @@ public final class WebsiteExportService implements AutoCloseable {
         if(task!=null)task.cancel();
         if(pending!=null)pending.cancel(true);
         reads.close();
+        if(bounties!=null)bounties.close();
+        if(votes!=null)votes.close();
         if(client!=null)client.shutdownNow();
     }
 }

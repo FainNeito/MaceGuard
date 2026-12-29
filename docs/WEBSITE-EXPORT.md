@@ -66,3 +66,19 @@ results and rejects new work. All snapshot maps are constructed immutably, and
 the repeated ConfigLoaderTest line-ending literal has a named constant. No
 analyzer rules are suppressed. See WEBSITE-REVIEW-53-48-24.md for verification;
 hosted plugin test execution still requires maintainer workflow approval.
+
+## Bounties and monthly votes, 29 December
+
+The exporter also sends two feeds the website used to copy over SFTP. They use the
+same endpoint, key and interval as Warzone, and each works when the others fail.
+
+- `bounties`: NotBounties' public list, read on the server thread. Only cash that
+  anyone can claim is added up. Setters, restricted bounties, item bounties and
+  hidden names are left out. An unexpected value stops that delivery.
+- `monthly-votes`: the top ten per UTC month from EnthusiaVotes'
+  `websiteMonthlyVotes(long)`, read off the server thread. Names and counts only.
+  An EnthusiaVotes version without that method logs one failure and sends nothing.
+
+Both default to on when `website-export.yml` has no setting; set `bounties: false`
+or `monthly-votes: false` to stop one. The website must accept these kinds from the
+Warzone key before deliveries succeed.
