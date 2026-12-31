@@ -273,3 +273,9 @@ Schema 6 is backed up and migrated to schema 7 without replacing operator-define
 Historical schema 5 and schema 4 files follow the same source-aware rule, including the schema-4 intermediate representation, so bundled schema-7 carryover values cannot leak into legacy built-in or custom modifiers. The complete temporary candidate must validate before atomic replacement; failure leaves the active file unchanged. Incompatible older files are backed up and replaced with a disabled clean schema-7 file. WorldGuard regions, custom flag assignments, reset snapshots, arming state, and reset schedules are never created or enabled by migration.
 
 See [Warzone configuration](docs/WARZONE.md), [deployment and staging](docs/DEPLOYMENT.md), and [migration](docs/MIGRATION.md).
+
+## Shared Warzone rotation
+
+Set the existing `rotation.schedule.cadence` in `warzone.yml` to `every: 3` and `unit: DAYS`. This is the default for new installs. Existing configs keep their explicit cadence until edited. Preserve the anchor date, local time, timezone and cycle when changing only the interval. The current slot is recalculated from the anchor, so a change can immediately select a different kit.
+
+MaceGuard owns the active rules in the Warzone region, including public KOTH arenas. EnthusiaKOTH 0.3.2 supplies arena membership for guarded temporary placement. Its preview uses the schedule and manual overrides without advancing the rotation. Roll out both plugins together.
