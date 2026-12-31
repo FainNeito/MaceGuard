@@ -28,8 +28,6 @@ import com.lincoln.maceguard.warzone.restriction.RestrictionTarget;
 import com.lincoln.maceguard.warzone.restriction.VisualCooldownService;
 import com.lincoln.maceguard.warzone.rotation.ModifierSelector;
 import com.lincoln.maceguard.warzone.rotation.ActiveSelection;
-import com.lincoln.maceguard.warzone.rotation.SelectionSourceType;
-import com.lincoln.maceguard.MaceGuardPlugin;
 import com.lincoln.maceguard.warzone.rotation.RotationManager;
 import com.lincoln.maceguard.warzone.rotation.RotationState;
 import com.lincoln.maceguard.warzone.rotation.WarzoneStateStore;
@@ -57,7 +55,6 @@ import java.util.random.RandomGenerator;
 
 public final class WarzoneRuntime {
     private final JavaPlugin plugin;
-    private final KothRotation<ActiveSelection> koth;
     private final TemporaryBlockService temporaryBlocks;
     private final WarzoneControlConfig controlConfig;
     private final WarzoneConfig config;
@@ -128,8 +125,6 @@ public final class WarzoneRuntime {
         this.visualCooldowns = new VisualCooldownService(plugin.getServer(), clock::millis,
                 () -> plugin.getServer().getCurrentTick());
         this.rotations = new RotationManager(controlConfig, store, clock, random, this::transition, this::warning);
-        this.koth = new KothRotation<>(id ->
-                new ActiveSelection(SelectionSourceType.KIT, id, rotations.previewKit(id), false));
         this.messages.bind(rotations);
         this.guis = new WarzoneGuiManager(plugin, this);
         this.combatLogX = CombatLogXGatewayFactory.discover(plugin);
@@ -288,13 +283,9 @@ public final class WarzoneRuntime {
         return Map.copyOf(result);
     }
 
-    public boolean supportsKoth() { return gameplayScopeActive() && koth.ready(); }
-
+    // Live KOTH arenas use the same selection, including manual overrides and carryover.
     public ActiveSelection selectionAt(Location location) {
-        ActiveSelection weekly = rotations.activeSelection();
-        if (location == null || !(plugin instanceof MaceGuardPlugin guard)) return weekly;
-        String kit = guard.kothKitAt(location);
-        return kit != null && appliesAt(location) ? koth.resolve(kit, weekly) : weekly;
+        return rotations.activeSelection();
     }
 
     public WarzoneConfig.ActiveSet rulesAt(Location location) {

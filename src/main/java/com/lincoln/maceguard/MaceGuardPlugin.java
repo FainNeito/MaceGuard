@@ -80,14 +80,14 @@ public final class MaceGuardPlugin extends JavaPlugin {
     private org.bukkit.plugin.Plugin kothOwner;
     private java.util.function.Function<org.bukkit.Location, String> kothProvider;
 
-    /** Local combat overlay only. Never grant access to rotation or reset controls. */
-    public java.util.function.Predicate<org.bukkit.event.block.BlockPlaceEvent> registerKothRotation(
+    /** KOTH reports public arena membership only. Warzone owns all combat rules. */
+    public java.util.function.Predicate<org.bukkit.event.block.BlockPlaceEvent> registerKothArena(
             org.bukkit.plugin.Plugin owner,
             java.util.function.Function<org.bukkit.Location, String> provider) {
         if (owner == null || !"EnthusiaKOTH".equals(owner.getName()) || provider == null
                 || getServer().getPluginManager().getPlugin("EnthusiaKOTH") != owner
                 || runtime == null || runtime.warzone() == null || runtime.warzone().runtime() == null
-                || !runtime.warzone().runtime().supportsKoth()) return null;
+                || !runtime.warzone().runtime().gameplayScopeActive()) return null;
         kothOwner = owner;
         kothProvider = provider;
         return this::temporaryKothPlacement;
@@ -101,10 +101,10 @@ public final class MaceGuardPlugin extends JavaPlugin {
                 || !event.getBlockReplacedState().getType().isAir()) return false;
         var target = event.getBlockPlaced().getLocation();
         var actor = event.getPlayer().getLocation();
-        var kit = kothKitAt(target);
-        if (kit == null || !kit.equals(kothKitAt(actor))) return false;
+        var arena = kothArenaAt(target);
+        if (arena == null || !arena.equals(kothArenaAt(actor))) return false;
         var zone = runtime.warzone().runtime();
-        if (zone == null || !zone.supportsKoth() || !zone.appliesAt(target) || !zone.appliesAt(actor)
+        if (zone == null || !zone.gameplayScopeActive() || !zone.appliesAt(target) || !zone.appliesAt(actor)
                 || runtime.blockPolicyResolver().resolve(target).referenced()) return false;
         var rules = zone.rulesAt(target);
         return switch (event.getBlockPlaced().getType()) {
@@ -114,7 +114,13 @@ public final class MaceGuardPlugin extends JavaPlugin {
         };
     }
 
-    public String kothKitAt(org.bukkit.Location location) {
+    public String warzoneKitAt(java.time.Instant when) {
+        if (!isEnabled() || !isFeatureEnabled() || runtime.warzone() == null) return null;
+        var zone = runtime.warzone().runtime();
+        return zone == null || !zone.gameplayScopeActive() ? null : zone.rotations().kitAt(when);
+    }
+
+    private String kothArenaAt(org.bukkit.Location location) {
         if (kothOwner == null || !kothOwner.isEnabled()) return null;
         try {
             return kothProvider.apply(location);

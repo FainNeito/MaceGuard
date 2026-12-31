@@ -20,6 +20,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class RotationOverrideLifecycleTest {
     @TempDir Path directory;
 
+    @Test void warzoneDefaultsToThreeLocalDays() {
+        RotationManager manager = manager(new MutableClock(instant("2026-08-10T12:00:00Z")), store("three"), 1);
+        assertEquals(Instant.parse("2026-08-12T08:00:00Z"), manager.currentSlot().end());
+    }
+
+    @Test void kothFollowsBoundaryManualOverridesAndSkippedSlotsWithoutWritingState() {
+        MutableClock clock = new MutableClock(instant("2026-08-10T12:00:00Z"));
+        RotationManager manager = manager(clock, store("forecast"), 1);
+        Instant next = manager.currentSlot().end();
+        var original = manager.state();
+        assertEquals("smp", manager.kitAt(next.minusMillis(1)));
+        assertEquals("cart", manager.kitAt(next));
+        assertSame(original, manager.state());
+        manager.advanceSchedule(false);
+        assertEquals("mace", manager.kitAt(next));
+        manager.setKit("spear-mace", OverrideDurationMode.ONE_HOUR, false);
+        assertEquals("spear-mace", manager.kitAt(clock.instant()));
+        assertEquals("cart", manager.kitAt(clock.instant().plusSeconds(3600)));
+        manager.setKit("smp", OverrideDurationMode.UNTIL_CLEARED, false);
+        assertEquals("smp", manager.kitAt(next));
+    }
+
     @Test void kitActivationPreservesConfiguredOrder() {
         RotationManager manager = manager(new MutableClock(instant("2026-08-10T12:00:00Z")), store("kit"), 1);
         manager.setKit("smp", OverrideDurationMode.UNTIL_CLEARED, true);

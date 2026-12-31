@@ -241,7 +241,7 @@ class WarzoneControlConfigLoaderTest {
 
     @Test void cadenceRejectsValuesOutsideThirtyTwoBitRange() throws IOException {
         ValidationResult<WarzoneControlConfig> result = load(defaultText().replace(
-                "      every: 1", "      every: 4294967297"));
+                "      every: 3", "      every: 4294967297"));
         assertFalse(result.valid());
         assertTrue(result.errors().stream().anyMatch(value -> value.contains(
                 "rotation.schedule.cadence.every must be a 32-bit integer")));

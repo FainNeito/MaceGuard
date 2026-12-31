@@ -487,6 +487,19 @@ public final class RotationManager {
     public List<String> storedActiveModifierIds() {
         return storedState == null ? List.of() : storedState.activeModifierIds();
     }
+    /** Read-only preview for KOTH. Never roll random modifiers or mutate the schedule. */
+    public String kitAt(Instant when) {
+        if (state.overrideActive() && (state.overrideDurationMode() == OverrideDurationMode.UNTIL_CLEARED
+                || when.toEpochMilli() < nextEffectiveTransitionMillis())) {
+            return active.sourceType() == SelectionSourceType.KIT ? active.sourceId() : null;
+        }
+        if (!scheduleEnabled || when.toEpochMilli() < state.automaticSlotEndMillis()) {
+            return automatic.sourceType() == SelectionSourceType.KIT ? automatic.sourceId() : null;
+        }
+        var entry = effectiveSlot(rawSchedule().slotAt(when), state.cyclePhaseOffset()).entry();
+        return entry.type() == WarzoneControlConfig.EntryType.KIT ? entry.kitId() : null;
+    }
+
     public RepeatingSchedule.Slot currentSlot() {
         return effectiveSlot(rawSchedule().slotAt(clock.instant()), state.cyclePhaseOffset());
     }
